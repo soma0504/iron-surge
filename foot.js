@@ -1,4 +1,4 @@
-import {targetSpeed,locomotion} from './stride.js'
+import {targetSpeed,locomotion} from './gait.js'
 import {v,clamp,up} from './parts.js'
 export const infantry=[
  {jp:'カービン',title:'K-9',size:30,rate:.089,damage:6,reach:175,reload:1.25},

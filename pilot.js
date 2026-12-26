@@ -1,4 +1,4 @@
-import {bodyPose} from './stride.js'
+import {bodyPose} from './gait.js'
 import {binary,T,v,up,TAU,clamp,ease,mix,group,mesh,flat,metal,face,radial,sheet,seed,Batch} from './parts.js'
 // Rigid pads conceal the adjoining soft sections. Limb lengths are in metres.
 const down=v(0,-1,0)
@@ -133,6 +133,8 @@ export async function loadPilot(){
     else hold=Math.max(0,hold-dt)
     const want=u.arms||first?0:motion.run*walk*ease((motion.ahead*(u.moveF??1)-.42)/.34)*(hold>0?0:1)*(1-motion.flight)*(1-motion.thrust)
     low+=(want-low)*(dt?1-Math.exp(-dt*(want<low?19:6.5)):1)
+    if(!(low>=0&&low<=1))low=0
+    if(!(hold>=0))hold=0
    }
    const loose=u.arms?1:low,swing=motion?motion.lead*(u.arms===true||!u.arms?1:.35):0
    const lean=seated?-.106+.07*kick:motion.pitch+.115*u.pitch*(1-.6*low)+.053*kick

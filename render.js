@@ -1,4 +1,4 @@
-import {previewPilot,compression} from './stride.js'
+import {previewPilot,compression} from './gait.js'
 import {formOf,joinedOf,feel,LIST} from './forms.js'
 import {edges as heat} from './edge.js'
 import {bay} from './studio.js'
