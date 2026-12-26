@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#080f16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IRON SURGE">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>IRON SURGE  |  湾岸機動戦</title>
+<link rel="preload" href="title.png" as="image">
+<link rel="stylesheet" href="screen.css?v=41">
+<link rel="stylesheet" href="squad.css?v=41">
+<link rel="stylesheet" href="roster.css?v=41">
+<link rel="stylesheet" href="control-layout.css?v=41">
+<script type="importmap">{"imports":{"./battle.js":"./battle.js?v=41","./beacon.js":"./beacon.js?v=41","./blast.js":"./blast.js?v=41","./combat.js":"./combat.js?v=41","./contact-labels.js":"./contact-labels.js?v=41","./control-layout.js":"./control-layout.js?v=41","./dress.js":"./dress.js?v=41","./edge.js":"./edge.js?v=41","./fields.js":"./fields.js?v=41","./finish.js":"./finish.js?v=41","./flow.js":"./flow.js?v=41","./foot.js":"./foot.js?v=41","./forms.js":"./forms.js?v=41","./gfx.js":"./gfx.js?v=41","./grip.js":"./grip.js?v=41","./hunt.js":"./hunt.js?v=41","./ignition.js":"./ignition.js?v=41","./incoming.js":"./incoming.js?v=41","./kinetics.js":"./kinetics.js?v=41","./kit.js":"./kit.js?v=41","./launch.js":"./launch.js?v=41","./link.js":"./link.js?v=41","./parts.js":"./parts.js?v=41","./pilot.js":"./pilot.js?v=41","./pipeline.js":"./pipeline.js?v=41","./pit.js":"./pit.js?v=41","./raid.js":"./raid.js?v=41","./render.js":"./render.js?v=41","./roles.js":"./roles.js?v=41","./roster.js":"./roster.js?v=41","./scenery.js":"./scenery.js?v=41","./sites.js":"./sites.js?v=41","./sky.js":"./sky.js?v=41","./software.js":"./software.js?v=41","./sound.js":"./sound.js?v=41","./squad.js":"./squad.js?v=41","./stride.js":"./stride.js?v=41","./studio.js":"./studio.js?v=41","./surfaces.js":"./surfaces.js?v=41","./survey.js":"./survey.js?v=41","./terrain.js":"./terrain.js?v=41","./trigger.js":"./trigger.js?v=41","./vault.js":"./vault.js?v=41","./viewmodel.js":"./viewmodel.js?v=41","./world.js":"./world.js?v=41","./vendor/three.module.min.js":"./vendor/three.module.min.js?v=41"}}</script>
+
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="crest" viewBox="0 0 70 48"><path fill="currentColor" d="M0 1h24l11 14L46 1h24L60 11H50L35 31 20 11H10zm13 15h8l14 19 14-19h8L35 47zM29 0h12l-6 9z"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0 6 6m0-6-6 6"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="M9.6 2h4.8l.6 2.6 2 .95 2.4-1.1 2.45 4.2L19.8 10v3.6l2 1.52-2.45 4.15-2.4-.98L15 19.4l-.6 2.6H9.6L9 19.4l-2-1.1-2.4 1-2.45-4.2 2-1.5V10l-2-1.35L4.6 4.4 7 5.55l2-.95Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+<symbol id="guide" viewBox="0 0 24 24"><path d="M3 4.5Q7 3 12 6q5-3 9-1.5V19q-4-1.5-9 1-5-2.5-9-1ZM12 6v14"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5m-9 5L3 7m4.5-2.5 9 5"/></symbol>
+<symbol id="start" viewBox="0 0 24 24"><path d="M12 2v9m5-6a9 9 0 1 1-10 0" stroke-width="2.4"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.4"/><path d="M1 12h7m8 0h7m-11-4V1m0 15v7"/></symbol>
+<symbol id="jet" viewBox="0 0 24 24"><path d="M3 12 12 4l9 8m-18 7 9-8 9 8" stroke-width="3"/></symbol>
+<symbol id="exit" viewBox="0 0 24 24"><path d="M10 3H4v18h6M8 12h13m-6-6 6 6-6 6"/></symbol>
+<symbol id="flight" viewBox="0 0 24 24"><path d="M12 2 3 18l9-4 9 4ZM5 22h14"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M3 5 12 2l9 3v6q0 6-9 11-9-5-9-11ZM12 6v12"/></symbol>
+<symbol id="aim"  viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</defs></svg>
+<main id="screen">
+<div id="viewport"></div>
+<section id="launchMovie" aria-label="出撃演出" hidden>
+<span id="movieStatus" role="status"></span>
+<button id="movieAction" hidden></button>
+<button id="skipLaunch">スキップ <span aria-hidden="true">▸▸</span></button>
+</section>
+<section id="title">
+ <div class="backdrop"></div><div id="motes"></div>
+ <header><div class="unit"><svg viewBox="0 0 70 48"><use href="#crest"/></svg><div><b>第07機動隊</b><small>07TH MOBILE UNIT</small></div></div>
+ <div class="bar"><button data-do="sound" aria-label="サウンド" title="サウンド"><svg><use id="soundIcon" href="#speaker"/></svg></button><button data-do="settings" aria-label="設定" title="設定"><svg><use href="#gear"/></svg></button><button data-do="full" aria-label="全画面表示" title="全画面表示"><svg><use href="#expand"/></svg></button></div></header>
+ <div class="mainMenu">
+  <div class="gameLogo">
+   <svg role="img" aria-label="IRON SURGE" viewBox="0 0 536 218">
+    <defs><linearGradient id="steel" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d1dbe0"/></linearGradient><linearGradient id="hot" x2="0" y2="1"><stop stop-color="#ff5731"/><stop offset="1" stop-color="#f0351d"/></linearGradient>
+    <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/></filter>
+    <clipPath id="logoClip"><path id="outline" fill-rule="evenodd" clip-rule="evenodd" d="M40 2h35L57 102H22ZM85 2h91l11 12-8 46-19 11 16 31h-38l-14-30h-18l-6 30H67Zm29 26-4 21h35l4-4 2-14-3-3ZM215 2h77l13 14-13 72-17 14h-78l-12-14 12-72Zm11 30-7 41 3 3h33l5-4 7-40-3-4h-33ZM318 2h34l32 52 9-52h34l-18 100h-34l-31-52-10 52h-34ZM27 114h87l-5 26H45l-3 12h51l12 13-7 37-17 14H1l5-26h60l2-13H19L7 164l6-37ZM125 114h34l-13 72 4 3h30l5-4 12-71h34l-15 87-17 15h-77l-12-14ZM241 114h91l11 12-8 47-19 11 16 32h-38l-14-31h-18l-6 31h-34Zm29 26-4 22h35l4-4 2-15-3-3ZM368 114h85l-5 26h-63l-5 4-7 43 3 3h31l3-14h-19l4-21h50l-11 61h-84l-13-14 13-74ZM462 114h74l-5 26h-41l-2 13h38l-4 22h-38l-3 15h42l-5 26h-74Z"/></clipPath></defs>
+    <g clip-path="url(#logoClip)"><path fill="url(#steel)" d="M0 0h530v105H0z"/><path fill="url(#hot)" d="M0 110h536v108H0z"/><rect width="536" height="218" filter="url(#noise)" opacity=".29"/></g>
+   </svg>
+   <div class="sublogo"><i></i>湾岸機動戦<i></i></div>
+  </div>
+  <nav>
+   <button class="primary" data-do="start"><svg><use href="#start"/></svg>搭乗開始<span class="stripes"></span></button>
+   <div class="extras"><button data-do="guide"><svg><use href="#guide"/></svg>操作ガイド</button><button data-do="suits"><svg><use href="#cube"/></svg>機体選択</button></div>
+  </nav>
+ </div>
+ <footer><span class="tag"><span class="redbars"></span> IS-07 &nbsp; / &nbsp; VANGUARD</span><i></i><button class="training versus" data-do="teams"><svg><use href="#crest"/></svg>チーム対戦</button><button class="training sortie" data-do="sortie"><svg><use href="#jet"/></svg>パイロット出撃</button><button class="training" data-do="practice"><svg><use href="#aim"/></svg>射撃演習</button></footer>
+</section>
+<section id="teams" hidden></section>
+<section id="frameBay" role="dialog" aria-modal="true" aria-labelledby="hangarTitle" hidden></section>
+<section id="loading" hidden><svg viewBox="0 0 70 48"><use href="#crest"/></svg><h3>機体データを転送中</h3><progress id="progress" value=".05" max="1"></progress></section>
+<section id="inspect" hidden>
+ <div class="info"><small>07TH MOBILE UNIT</small><h2>IS-07</h2><b>VANGUARD</b><div>全高 18.5 m<br>機体質量 48.0 t</div><button data-do="suits">機体変更</button><button data-do="service" aria-expanded="false" aria-controls="serviceLog">整備記録</button></div>
+ <aside id="serviceLog" aria-live="polite" hidden>
+   <small id="recordNo"></small>
+   <h3 id="recordTitle"></h3>
+   <p id="recordBody"></p>
+   <nav><button data-do="whole">全身に戻る</button><button data-do="serviceNext">次の記録</button></nav>
+ </aside>
+ <div id="testRig">
+   <button data-do="walk">歩行</button>
+   <button data-do="testAim">構え</button>
+   <button data-do="testBoost">ブースト</button>
+   <button data-do="testHit">被弾</button>
+   <button data-do="freeze">一時停止</button>
+   <button data-do="closeup">拡大</button>
+ </div>
+ <div id="inspectBar">
+   <button data-do="previewPilot">パイロット</button>
+   <button data-do="pose">ハッチ開閉</button>
+   <button data-do="previewGun">ライフル</button>
+   <a hidden></a>
+   <button data-do="chaseStart" aria-label="操縦席視点で出撃">操縦席視点で出撃</button>
+ </div>
+ <button data-do="back" class="close" aria-label="戻る"><svg><use href="#close"/></svg></button>
+ <span id="spin">ドラッグで回転</span><div id="testReadout"></div>
+</section>
+<section id="hud" hidden>
+ <div id="optic" hidden><div><i class="reticle"></i><span class="graduation"></span><b id="magnification">4×</b><span id="rangeText"></span></div></div>
+ <div id="mission"><small id="wave"></small><b id="objective"></b></div>
+ <div id="topControls" class="bar">
+  <button data-do="exit" aria-label="降りる" title="降りる"><svg><use href="#exit"/></svg></button>
+  <button data-do="look" aria-label="操縦席を見回す" title="操縦席を見回す"><svg><use href="#eye"/></svg></button>
+  <button data-do="camera" aria-label="視点切替" title="視点切替"><svg><use href="#camera"/></svg></button>
+  <button data-do="pause" aria-label="一時停止" title="一時停止"><svg><use href="#pause"/></svg></button>
+ </div>
+ <div id="fps"></div><div id="damage"></div><div id="incoming" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1"></div><div id="markers"></div><div id="crosshair"><i></i></div><div id="notice"></div>
+ <div id="blockFlash" hidden></div>
+ <button data-do="guard" id="shieldKey" aria-label="シールド"><svg><use href="#shield"/></svg><span id="shieldPct"></span></button>
+ <div id="move"><i></i><div id="nub"></div></div>
+ <div id="actions">
+ <button data-do="ascend"><svg><use href="#flight"/></svg><small>飛行</small></button>
+ <button data-do="stride" id="strideKey" hidden aria-label="歩行と走行を切替" aria-pressed="false"><b id="paceMode">走行</b><small id="paceSpeed">0 m/s</small></button>
+ <button data-do="sensor" id="sensorKey" hidden aria-label="センサー弾"><svg viewBox="0 0 32 32"><path d="m14 13 5-6 5 4-5 6m3-10 3-3 4 4-3 3M8 14a7 7 0 1 0 10 10A7 7 0 0 0 8 14Z M5 6 Q10 3 14 5 M3 11Q7 7 11 8" fill="none" stroke="currentColor" stroke-width="2"/></svg><small id="sensorLabel">感知弾</small></button>
+ <button data-do="boost"><svg><use href="#jet"/></svg><small>加速</small></button>
+ <button data-do="fire" aria-label="攻撃"><svg><use href="#cross"/></svg><small id="triggerLabel" hidden></small></button>
+ </div>
+ <button id="dataStrip" data-do="weapon" title="武器を切替"></button>
+ <div id="suit" hidden>
+   <div class="vital"><span>HP <b id="health"></b></span><i id="hpFill"></i><span>JET <b id="fuel"></b></span><i id="fuelFill"></i></div>
+   <button data-do="weapon"><svg><use href="#cube"/></svg><span id="gunName"></span><b>⇄</b></button>
+   <button data-do="reloadGun" aria-label="再装填"><span id="ammo"></span><small>↻</small></button>
+ </div>
+ <button id="context" data-do="context" class="primary"></button>
+ <div id="floorGuide"></div>
+</section>
+<div id="pairing" hidden></div>
+<div id="fade"></div>
+<div id="modal" hidden><section class="dialog"><button class="close" data-do="dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button><div id="content"></div></section></div>
+<div id="toast" role="status"></div>
+</main>
+<script type="module" src="app.js?v=41"></script>
+</body>
+</html>
