@@ -294,8 +294,17 @@ export async function createEngine(parent,progress,emit){
  // Hand the finished scene to the pipeline with the look of the moment.
  let lastPhase='',lastCam=0,lastScene=null;const warm=new Set()
  const benchGrade={tint:[1,1,1.01],lift:[-.004,0,.004],sat:1.02,contrast:1.1},benchSun=v(14,25,-16).normalize()
+ let staged=null
+ const mood={down:{tint:[1.07,.965,.90],lift:[.012,.002,-.002],sat:.52,contrast:1.16},lost:{tint:[.97,1,1.04],lift:[0,.002,.008],sat:.36,contrast:1.12},win:{tint:[1.05,1.01,.94],lift:[0,0,.002],sat:1.16,contrast:1.14}}
+ // Slide from the look of the place to the look of the moment.
+ function graded(base,act){
+  if(!act)return base
+  const to=mood[act.kind],k=act.t>=act.cut?1:clamp(act.t/act.cut)*.55,q=(a,b)=>a+(b-a)*k
+  return {...base,tint:to.tint.map((x,i)=>q(base.tint[i],x)),lift:to.lift.map((x,i)=>q(base.lift[i],x)),sat:q(base.sat,to.sat),contrast:q(base.contrast,to.contrast)}
+ }
  function present(view,s,dt,battle,phase,inside,pilotView,review){
-  const bay=view!==scene
+  const bay=view!==scene,act=s.stage&&s.stage.t>=s.stage.cut?s.stage:null
+  if(act!==staged){pipe.cut=true;staged=act}
   if(view!==lastScene||phase!==lastPhase&&(phase==='walk'||lastPhase==='walk'||phase==='inspect')||s.cam!==lastCam||s.scope!==pipe.scoped)pipe.cut=true
   lastScene=view;lastPhase=phase;lastCam=s.cam;pipe.scoped=s.scope
   for(const r of [player,...foes,...friendly])r.shade.visible=false
@@ -308,7 +317,7 @@ export async function createEngine(parent,progress,emit){
   const place=bay?-2:activeMap;if(!warm.has(place)){warm.add(place);renderer.compile(view,cam)}
   const close=review||phase==='inspect';(bay?benchFx:fx).rich.shine()
   pipe.render(view,cam,{local:bay?.12:.26,time:s.time,dt,sky:bay?null:heavens,span:bay?[12,24,60]:phase==='walk'?[13,75,520]:[30,130,620],
-   key:(bay?.17:climate?.key||.17)*(inside&&!s.scope?.62:1),expoMin:.07,expoMax:battle?.75:.8,motion:s.motion&&!bay&&(!inside||phase==='live')?.45:0,grade:bay?benchGrade:climate?.grade,bloom:bay?.05:.06,vignette:inside?.7:1,flare:!bay&&!inside&&!drowned,
+   key:(bay?.17:climate?.key||.17)*(inside&&!s.scope?.62:1),expoMin:.07,expoMax:battle?.75:.8,motion:s.motion&&!bay&&(!inside||phase==='live')?.45:0,grade:bay?benchGrade:climate&&graded(climate.grade,s.stage),bloom:bay?.05:.06,vignette:act&&act.kind!=='win'?1.5:inside?.7:1,flare:!bay&&!inside&&!drowned,
    focus:close&&bay?Math.max(1,Math.hypot(cam.position.x,cam.position.z)-(review?.9:2)):0,aperture:.0085,maxBlur:.007})
  }
  const combat=new Combat(world.obstacles,(a,b,c)=>{
@@ -385,7 +394,8 @@ export async function createEngine(parent,progress,emit){
    }
  }
  function showRobot(r,u,hostile,s,t,dt){
-   if(!u||u.dead>1.45||(hostile&&combat.battle&&u.side!==combat.me.side&&u.p.distanceToSquared(combat.actor.p)>680**2)){r.root.visible=r.shade.visible=false;return}
+   const wreck=!hostile&&u===combat.me&&stage?.dead&&stage.who==='mech'?stage:null,gone=wreck?0:u?.dead
+   if(!u||gone>1.45||(hostile&&combat.battle&&u.side!==combat.me.side&&u.p.distanceToSquared(combat.actor.p)>680**2)){r.root.visible=r.shade.visible=false;return}
    r.equip(u.role)
    r.root.visible=true
    if(hostile){
@@ -393,14 +403,16 @@ export async function createEngine(parent,progress,emit){
      :combat.battle?(s.quality==='low'?20:pipe&&pipe.tier<2?34:52):(s.quality==='low'?87:148)
     r.detail(u.p.distanceTo(combat.actor.p)>near)
    }
-   r.root.position.copy(u.p);r.root.rotation.set(0,u.yaw,u.dead?Math.min(1.5,u.dead*u.dead*2):0,'YXZ')
-   r.root.position.y-=Math.min(3,u.dead*2)
+   r.root.position.copy(u.p);r.root.rotation.set(0,u.yaw,gone?Math.min(1.5,gone*gone*2):0,'YXZ')
+   r.root.position.y-=Math.min(3,(gone||0)*2)
+   // Our own machine does not vanish: it drops to its knee where it was hit and burns there.
+   if(wreck){r.root.position.y=wreck.y;r.root.rotation.x=.13*wreck.fold;r.root.rotation.z=.10*wreck.fold}
    const left=hostile&&u.hp>0&&!!combat.battle?.controllers[u.id]?.foot
    let air=u.air||u.ground===false
    settle(r,u,hostile?left||u.role===2&&u.weapon===2?0:1:s.mode=='live'?(u.ready||0):0,hostile?(u.weapon??0):combat.weapon,dt)
    // A machine whose pilot has climbed out waits on one knee with the hatch up.
-   r.knee=hostile?clamp(r.knee+(left?dt/1.05:-dt/.6)):s.kneel
-   const open=hostile?ease(r.knee*1.4):s.hatch
+   r.knee=wreck?wreck.fold:hostile?clamp(r.knee+(left?dt/1.05:-dt/.6)):s.kneel
+   const open=wreck?0:hostile?ease(r.knee*1.4):s.hatch
    if(r.knee>0&&combat.battle&&!u.dead){
     // Foot and knee are nine metres apart: lean the whole machine with the ground under them.
     const at=(x,z)=>{const q=v(x,0,z).applyAxisAngle(up,u.yaw).add(u.p);return clamp(combat.battle.site.floor(q.x,q.z,u.p.y+2.2)-u.p.y,-2.2,2.2)}
@@ -409,8 +421,9 @@ export async function createEngine(parent,progress,emit){
    }
    const stand={drive:u.drive,cloaked:u.cloaked,cycle:u.cycle,walk:u.pace,open,run:+u.jet,jet:u.jet,stride:u.forward??1,strafe:u.strafe??0,air:+air,
     aim:hostile&&u.role===2&&u.weapon===2?(u.ready||0):r.aim,stance:u.drawn,recoil:u.recoil,attack:u.slash,leftShot:u.leftShot,look:0,pitch:u.pitch,weapon:r.gun,guard:u.guard||0,time:t,crouch:r.knee,form:formOf(u),joined:joinedOf(u)}
+   if(wreck)Object.assign(stand,{walk:0,run:0,jet:false,air:0,aim:0,attack:0,recoil:0,pitch:.5*wreck.fold,guard:0,cycle:wreck.cycle??=u.cycle})
    r.pose(stand)
-   if(u.slash>0&&!u.dead&&!u.cloaked&&stand.weapon===3&&!renderer.isSoftware)trails.draw(r,u,stand.form,k=>r.pose({...stand,attack:k}),hostile&&u.side!==combat.me.side)
+   if(!wreck&&u.slash>0&&!u.dead&&!u.cloaked&&stand.weapon===3&&!renderer.isSoftware)trails.draw(r,u,stand.form,k=>r.pose({...stand,attack:k}),hostile&&u.side!==combat.me.side)
    slew(r,u,u.role,u.slash,t,dt)
    const ghost=!!(u.cloaked&&u.hp&&s.mode!=='inspect')
    // Jets near the ground and heavy landings raise dust.
@@ -426,16 +439,65 @@ export async function createEngine(parent,progress,emit){
     r.shade.visible=r.root.visible&&h<14&&!ghost;r.shade.position.set(u.p.x,g+.17,u.p.z+.7);r.shade.scale.set(17+h,12+h,1)
    }
    if(ghost)return
-   if(u.dead>0)r.mat.color.set(0x433c39)
+   if(u.dead>0||wreck)r.mat.color.set(wreck?0x9c8d85:0x433c39)
    else if(u.recoil>.58&&hostile)r.mat.color.set(0xffc488)
    else r.mat.color.set(s.mode==='inspect'?0xffffff:0xf4f4f8)
  }
+ // The view from outside: over the wreck, or up at whoever is left standing.
+ let stage=null
+ function direct(q,battle,portrait){
+  const mech=q.who==='mech',high=q.kind!=='win',c=q.p.clone();c.y=(q.y??q.p.y)+(mech?high?6.2:10.4:high?.5:1.25)
+  if(!mech&&q.dead)c.addScaledVector(v(0,0,-1).applyAxisAngle(up,q.yaw+(q.turn||0)),.85)
+  const far=(mech?high?33:27:high?3.5:3.1)*(portrait?mech?1.5:1.25:1),tilt=high?mech?.33:.78:mech?-.13:-.02
+  const arm=a=>v(-Math.sin(a)*Math.cos(tilt),Math.sin(tilt),-Math.cos(a)*Math.cos(tilt))
+  if(q.az===undefined){ // take the side with the clearest line of sight
+   const trees=(battle?.map.trees||[]).filter(o=>Math.abs(o.x-c.x)<far+6&&Math.abs(o.z-c.z)<far+6),light=battle&&climate?climate.dir:null
+   let best=-1e9
+   for(const a of high?[2.5,-2.5,.7,-.7,1.6,-1.6,3.1,0]:[.55,-.55,.95,-.95,.15,1.5,-1.5,2.4,-2.4]){
+    const d=arm(q.yaw+a),flat_=Math.hypot(d.x,d.z)
+    let score=Math.min(far,combat.wall(c,d,far+2))
+    for(const turn of [0,.13,.26]){const e=turn?arm(q.yaw+a+turn):d;for(const o of trees){const x=o.x-c.x,z=o.z-c.z,k=(x*e.x+z*e.z)/flat_;if(k>2&&k<far+3&&Math.abs(x*e.z-z*e.x)/flat_<o.r+1.6&&o.y>c.y+k*e.y/flat_-1.5)score-=7}}
+    if(!mech&&battle?.raid)for(const {vault:{core:o}} of battle.zones){const x=o.x-c.x,z=o.z-c.z,k=Math.hypot(x,z);if(k<5&&k>.1&&Math.abs(o.y-c.y)<3)score-=9*(x*d.x+z*d.z)/(k*flat_)} // not across the data console
+    if(light)score+=5*(d.x*light.x+d.z*light.z) // and the one with the sun on it
+    if(score>best+2){best=score;q.az=q.yaw+a}
+   }
+  }
+  const t=q.t-q.cut,a=q.az+t*(high?.055:.075),d=arm(a),reach=far*(high?1-.05*Math.min(1,t/7):1-.09*Math.min(1,t/4))
+  cam.position.copy(c).addScaledVector(d,Math.max(mech?7:1.1,Math.min(reach,combat.wall(c,d,reach+1.5)-1.2)))
+  const floor=battle?battle.site.floor(cam.position.x,cam.position.z,cam.position.y+2):0
+  cam.position.y=Math.max(cam.position.y,floor+(mech?1.5:.3))
+  // The words stand on the left, so the subject keeps to the right of them.
+  const side=portrait?0:high?.17:.235,at=c.clone();if(!portrait)at.addScaledVector(v(Math.cos(a),0,-Math.sin(a)),far*side*(cam.aspect/1.78))
+  else at.y-=mech?high?6:2.2:.55
+  if(high&&!portrait)at.y+=mech?1.4:.42
+  cam.up.set(0,1,0);cam.lookAt(at);return portrait?64:mech?46:50
+ }
  function draw(s,dt){
+  stage=s.stage||null
+  const act=stage&&stage.t>=stage.cut?stage:null
+  cam.userData.stage=act
+  if(stage?.dead){ // whoever was hit falls to the ground; a hull then folds up and burns
+   const hull=stage.who==='mech',land=combat.battle?combat.battle.site.floor(stage.p.x,stage.p.z,stage.p.y+(hull?2:.6)):Math.min(stage.p.y,0)
+   stage.y=Math.max(land,stage.p.y-13*stage.t*stage.t)
+   if(!hull&&stage.turn===undefined){ // the pilot falls to whichever side has room for it
+    stage.turn=0;const cores=combat.battle?.raid?combat.battle.zones.map(z=>z.vault.core).filter(o=>Math.abs(o.y-stage.p.y)<2):[]
+    for(const k of [0,.6,-.6,1.2,-1.2,1.9,-1.9,2.6,-2.6,3.14]){
+     const d=v(0,0,-1).applyAxisAngle(up,stage.yaw+k),blocked=cores.some(o=>{const x=o.x-stage.p.x,z=o.z-stage.p.z,l=clamp((x*d.x+z*d.z)/2)*2;return Math.hypot(x-d.x*l,z-d.z*l)<1.5})
+     if(!blocked&&combat.wall(v(stage.p.x,stage.p.y+.4,stage.p.z),d,2.4)>2.2){stage.turn=k;break}
+    }
+   }
+   if(stage.y<=land+.01)stage.fold=clamp((stage.fold||0)+dt/.95);else stage.fold=0
+   if(hull&&fx.rich&&dt>0){stage.smoke=(stage.smoke||0)+dt*13;while(stage.smoke>1){ // from the far side of the hull, so that the hull stays in sight
+    stage.smoke--;const away=v(stage.p.x-cam.position.x,0,stage.p.z-cam.position.z);if(away.lengthSq()>1)away.normalize().multiplyScalar(2.6)
+    fx.rich.smoulder(away.add(v(stage.p.x,stage.y+10.4-3*stage.fold,stage.p.z)))
+   }}
+  }
    const changed=inspection!==(s.mode==='inspect')
    inspection=s.mode==='inspect'
    if(changed||activeMap!==(combat.battle?.map.id??-1)||width!==innerWidth||height!==innerHeight)resize(s.quality)
    let m=combat.me,time=s.time,ratio=cam.aspect,portrait=ratio<1
-   let phase=s.mode,pilotView=phase==='live'&&s.cam>=3,review=phase==='inspect'&&s.inspectPilot,inside=pilotView||phase==='off'||phase==='boot'||phase==='live'&&s.cam===0||phase==='board'&&s.elapsed>2.13||phase==='unload'&&s.elapsed<.55
+   let phase=s.mode,pilotView=phase==='live'&&s.cam>=3,review=phase==='inspect'&&s.inspectPilot,inside=!act&&(pilotView||phase==='off'||phase==='boot'||phase==='live'&&s.cam===0||phase==='board'&&s.elapsed>2.13||phase==='unload'&&s.elapsed<.55)
+   if(act)pilotView=false
    const battle=combat.battle
    theatre(battle)
    // Only our CPU renderer defines isSoftware. GPU renderers omit it.
@@ -475,7 +537,7 @@ export async function createEngine(parent,progress,emit){
    for(let i=0;i<foes.length;i++)showRobot(foes[i],combat.enemies[i],true,s,time,dt)
    for(let i=0;i<friendly.length;i++)showRobot(friendly[i],battle?.friends[i],true,s,time,dt)
    trails.end()
-   player.root.visible=(!inside||armed)&&!review&&(!battle||!!m.hp)
+   player.root.visible=(!inside||armed)&&!review&&(!battle||!!m.hp||act?.dead&&act.who==='mech')
    player.shade.visible=player.root.visible&&!armed&&!m.cloaked&&(battle?m.p.y-battle.site.floor(m.p.x,m.p.z,m.p.y+1)<14:m.p.y<12)
    seat.visible=rider.root.visible=pilotView
    let count=0
@@ -489,12 +551,14 @@ export async function createEngine(parent,progress,emit){
     rig.pose(c.pilot,time,false,null,false,false);count++
    }
    for(let i=count;i<remotePilots.length;i++)remotePilots[i].root.visible=false
-   soldier.root.visible=phase==='walk'||review
+   const lying=act?.dead&&act.who==='pilot'
+   soldier.root.visible=(act?act.who==='pilot':phase==='walk')||review
    shadow.visible=soldier.root.visible&&(combat.pilot.ground||review)
    drone(combat.foot?combat.drone:null,time)
    if(soldier.root.visible){
     let u=combat.pilot
-    soldier.root.position.copy(u.p);soldier.root.rotation.y=u.yaw
+    soldier.root.position.copy(u.p);soldier.root.rotation.set(0,u.yaw,0,'YXZ')
+    if(lying){const k=ease(act.t/.6);soldier.root.position.copy(act.p).y=act.y+.16*k;soldier.root.rotation.set(-1.5*k,act.yaw+act.turn,0,'YXZ')}
     shadow.position.copy(u.p).y=u.p.y+.024
     if(review){
      time=s.bench.time
@@ -502,11 +566,13 @@ export async function createEngine(parent,progress,emit){
      soldier.root.position.set(0,float?4.06+.48*Math.sin(time*3):.028,0)
      shadow.position.set(0,.04,0)
     }
-    soldier.pose(review?previewPilot(u,time,s.pilotMode,s.previewGun%2):u,time,false,null,!review&&s.cam===1,false)
+    soldier.pose(review?previewPilot(u,time,s.pilotMode,s.previewGun%2):u,time,false,null,!review&&!act&&s.cam===1,false)
    }
    let fade=0
    const at=(p,yaw,pitch,roll=0)=>{cam.position.copy(p);cam.rotation.set(pitch,yaw,roll,'YXZ')}
-   if(review){
+   if(act){
+    fov=direct(act,battle,portrait)
+   }else if(review){
     const flying=s.pilotMode==='fly'||s.pilotMode==='dash'
     // Keep the muzzle, boots and pack inside narrow screens even on a bank.
     const widthNeeded=s.pilotMode==='dash'?2.86:flying?2.35:2.19
@@ -615,14 +681,14 @@ export async function createEngine(parent,progress,emit){
      cam.position.copy(center).add(arm.setLength(Math.max(3,len-.75)));cam.position.y=Math.max(m.p.y+1.25,cam.position.y);cam.lookAt(center)
      fov=portrait?84:56
    }
-   s.scope=!!(s.scope&&phase==='live'&&m.hp&&!combat.foot&&m.role===2&&combat.weapon===2)
+   s.scope=!!(s.scope&&!act&&phase==='live'&&m.hp&&!combat.foot&&m.role===2&&combat.weapon===2)
    if(s.scope){
      pit.rig.visible=player.root.visible=player.shade.visible=seat.visible=rider.root.visible=false
      cam.position.copy(m.p).add(v(0,eyeOf(m),0))
      cam.rotation.set(m.pitch,m.yaw,0,'YXZ')
      // 4x angular magnification of the normal primary view, independent of distance.
      fov=360/Math.PI*Math.atan(Math.tan((portrait?88:65)*Math.PI/360)/4)
-   }else if(s.motion&&phase==='live'&&s.cam<=1&&combat.weapon===3&&m.slash>0){
+   }else if(!act&&s.motion&&phase==='live'&&s.cam<=1&&combat.weapon===3&&m.slash>0){
      const cut=feel(m)
      cam.rotateZ(-.05*cut.turn);cam.rotateX(.05*cut.lean)
      fov+=6.4*cut.drive-3.4*cut.draw

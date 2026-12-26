@@ -120,6 +120,9 @@ export function play(event,n,o){
  case 'gate':hit('thud',{...at(),reach:120,rate:.7});hit('equip',{...at(),reach:120,rate:.6,wait:.2});break
  case 'boot':hit('power',{bus:inner,vary:0});break
  case 'win':case 'lost':ending(event);break
+ // Our own machine gives out: a blow through the hull, then the power running down.
+ case 'down':hit('explode',{bus:inner,gain:.8,rate:.78,vary:0});hit('hurt',{bus:inner,rate:.55,vary:0});hit('power',{bus:inner,rate:.42,gain:.9,wait:.22,vary:0});dip(.22,1.5);break
+ case 'slab':hit('thud',{bus:inner,rate:.62,gain:1.4,vary:0});hit('equip',{bus:inner,rate:.5,gain:.7,wait:.03,vary:0});break
  }
 }
 

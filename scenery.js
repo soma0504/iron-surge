@@ -476,13 +476,14 @@ const cabin=(t,q,n)=>{
 function forest(tiles,map,soft){
  if(!map.forest)return
  const S=map.site,r=seed(8821),cone=new T.ConeGeometry(1,1,6),n=noise(19),snow=map.index===2,want=soft?160:snow?1150:900
+ const stand=map.trees=[]
  let count=0
  for(let i=0;i<want*9&&count<want;i++){
   const x=(r()*2-1)*(S.x-6),z=(r()*2-1)*(S.z-6),h=S.at(x,z),g=S.slope(x,z).m
   if(h<S.sea+3||g>1.05||!map.forest(x,z,h,g)||n(x*.018,z*.018,2)<-.12)continue
   const q=turn({x,z,w:5,d:5},0)
   if(map.keep.some(o=>Math.abs(o.x-x)<o.w+o.d&&S.over(o,x,z,3))||map.lanes.some(o=>Math.abs(o.x-x)<90&&S.over(o,x,z,4))||!S.vacant(x,h,z,3,12))continue
-  const t=7+r()*8,w=1.9+r()*1.3,c=[0x3d5240,0x46583a,0x35493c][i%3];count++
+  const t=7+r()*8,w=1.9+r()*1.3,c=[0x3d5240,0x46583a,0x35493c][i%3];count++;stand.push({x,z,y:h+t*1.1,r:w*1.25})
   tiles.add(cube,0x4b3d31,x,h+t*.16,z,.5,t*.34,.5,0,0,0,'leaf')
   tiles.add(cone,c,x,h+t*.42,z,w*1.25,t*.5,w*1.25,0,r()*3,0,'leaf');tiles.add(cone,c,x,h+t*.7,z,w*.92,t*.46,w*.92,0,r()*3,0,'leaf')
   if(snow){tiles.add(cone,0xe9f1f8,x,h+t*.53,z,w*.98,t*.3,w*.98,0,r()*3,0,'leaf');tiles.add(cone,0xf2f7fb,x,h+t*.82,z,w*.6,t*.26,w*.6,0,r()*3,0,'leaf')}

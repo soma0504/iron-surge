@@ -1,5 +1,5 @@
 import {bodyPose} from './stride.js'
-import {binary,T,v,up,TAU,clamp,group,mesh,flat,metal,face,radial,sheet,seed,Batch} from './parts.js'
+import {binary,T,v,up,TAU,clamp,ease,mix,group,mesh,flat,metal,face,radial,sheet,seed,Batch} from './parts.js'
 // Rigid pads conceal the adjoining soft sections. Limb lengths are in metres.
 const down=v(0,-1,0)
 function limb(upper,lower,root,end,pole,a,b){
@@ -11,6 +11,15 @@ function limb(upper,lower,root,end,pole,a,b){
  upper.quaternion.setFromUnitVectors(down,hinge.clone().sub(root).normalize())
  lower.quaternion.setFromUnitVectors(down,end.clone().sub(hinge).normalize())
 }
+// Knees keep their own hinge: the axis follows the leg's heading, so pads and
+// calves stay in line even when the shin folds up behind the thigh.
+const X=v(),Y=v(),Z=v(),M=new T.Matrix4()
+function hinge(part,from,to,right){
+ Y.copy(from).sub(to).normalize();X.copy(right).addScaledVector(Y,-Y.dot(right)).normalize();Z.crossVectors(X,Y)
+ part.quaternion.setFromRotationMatrix(M.makeBasis(X,Y,Z))
+}
+const Q=new T.Quaternion(),E=new T.Euler()
+const turned=(x,y,z)=>new T.Quaternion().setFromEuler(E.set(x,y,z,'YXZ'))
 function flightFabric(){
  const {g,map}=sheet(256,256,true),random=seed(183)
  g.fillStyle='#f8f8f8';g.fillRect(0,0,256,256)
@@ -107,6 +116,7 @@ export async function loadPilot(){
   mesh(flash,flame,flat(0xffdc82,{glow:7}),0,0,0,.048,.28,.048)
   const spark=new T.Sprite(new T.SpriteMaterial({color:0xffaf4c,map:bloom,blending:T.AdditiveBlending,depthWrite:false}))
   spark.scale.setScalar(.53);flash.add(spark)
+  let stamp,hold=0,low=0
   function pose(u,t,seated=false,controls=null,first=false,carrying=false){
    core.visible=carrying
    const motion=seated?null:bodyPose(u,t)
@@ -115,14 +125,24 @@ export async function loadPilot(){
    const hip=seated?v(0,-.69,.043):motion.hip
    j.pelvis.position.copy(hip)
    j.pelvis.rotation.set(seated?0:motion.pitch*.37,motion?.hipYaw||0,seated?0:-.06*motion.weight-.39*motion.bank,'YXZ')
-   const lean=seated?-.106+.07*kick:motion.pitch+.115*u.pitch+.053*kick
+   // Shots, reloads and sidesteps bring the weapon up to the eye. A plain run
+   // carries it across the chest, where it rides with the shoulders.
+   const dt=clamp(t-(stamp??t),0,.1);stamp=t
+   if(!seated){
+    if(u.recoil>0||u.flash>0||u.reload>0)hold=.95
+    else hold=Math.max(0,hold-dt)
+    const want=u.arms||first?0:motion.run*walk*ease((motion.ahead*(u.moveF??1)-.42)/.34)*(hold>0?0:1)*(1-motion.flight)*(1-motion.thrust)
+    low+=(want-low)*(dt?1-Math.exp(-dt*(want<low?19:6.5)):1)
+   }
+   const loose=u.arms?1:low,swing=motion?motion.lead*(u.arms===true||!u.arms?1:.35):0
+   const lean=seated?-.106+.07*kick:motion.pitch+.115*u.pitch*(1-.6*low)+.053*kick
    j.torso.position.copy(hip).y+=.066+drift
    const roll=seated?-.041*(u.strafe||0):-.81*motion.bank+.061*motion.weight
-   const twist=seated?.088*turn-.07*(u.strafe||0):-.238-.76*motion.hipYaw-.118*turn
+   const twist=seated?.088*turn-.07*(u.strafe||0):-.238*(1-loose)+swing*mix(.045,mix(.10,.21,motion.run),loose)-.118*turn
    j.torso.rotation.set(lean,twist,roll,'YXZ')
    const chest=(x,y,z)=>v(x,y,z).applyQuaternion(j.torso.quaternion).add(j.torso.position)
    j.head.position.copy(chest(0,.577,0))
-   j.head.rotation.set((seated?.28:.64)*u.pitch-.076+.016*Math.sin(t*1.84)+kick*.064+(motion?.pitch||0)*.16,
+   j.head.rotation.set((seated?.28:.64)*u.pitch-.076+.016*Math.sin(t*1.84)+kick*.064+(motion?.pitch||0)*.16*(1-loose),
     turn*.31+(seated?.067:.041)*Math.sin(t*1.46)-.09*(u.strafe||0),.28*roll,'YXZ')
    j.pack.visible=!seated&&!first
    j.pack.position.copy(chest(0,.315,.113));j.pack.quaternion.copy(j.torso.quaternion)
@@ -139,7 +159,7 @@ export async function loadPilot(){
     }
    }
    const heavy=u.weapon===1,gun=heavy?j.launcher:j.carbine
-   j.carbine.visible=!seated&&!heavy;j.launcher.visible=!seated&&heavy
+   j.carbine.visible=!seated&&!heavy&&!u.arms;j.launcher.visible=!seated&&heavy&&!u.arms
    const pitch=clamp(u.pitch,-1.2,1.25)
    const shoulderAt=s=>chest(.205*s,.448,0)
    const gripAt=s=>v(0,s>0?0:heavy?.019:.012,s>0?0:heavy?-.29:-.285)
@@ -150,8 +170,18 @@ export async function loadPilot(){
     gun.rotation.set(pitch+kick*(heavy?.119:.056)-.59*dip-carry,.012+walk*step*.027,-.36*dip-.036+(first?0:.39*roll),'YXZ')
     gun.position.set(heavy?.185:.146,heavy?-.152:-.103,-.306+kick*.062)
     gun.position.applyQuaternion(gun.quaternion).add(chest(0,.416,-.006))
+    const beat=Math.cos(motion.phase*2)*walk*motion.run
+    gun.position.y-=.011*beat*(1-low);gun.position.x+=.012*motion.lead*motion.run*(1-low)
+    if(low>.001){
+     const port=j.torso.quaternion.clone().multiply(heavy?turned(.20+.03*beat,.62-.07*motion.lead,-.10):turned(.34+.045*beat,1.02-.10*motion.lead,-.16))
+     const place=heavy?chest(.215+.012*motion.lead,.085-.016*beat,-.235):chest(.185+.018*motion.lead,.115-.020*beat,-.255-.012*motion.lead)
+     gun.position.lerp(place,low);gun.quaternion.slerp(port,low)
+    }
     if(first){
-      gun.position.set(heavy?.197:.148,heavy?-.275:-.203,-.35+kick*.062).applyAxisAngle(v(1,0,0),pitch).add(v(0,1.64,0))
+      const bob=walk*mix(.35,1,motion.run)*(1-clamp(hold*3)*.7),side=Math.sin(motion.phase)
+      gun.position.set((heavy?.197:.148)+.010*side*bob,(heavy?-.275:-.203)-.009*Math.cos(motion.phase*2)*bob,-.35+kick*.062)
+      gun.rotation.z+=.022*side*bob;gun.rotation.x-=.012*Math.cos(motion.phase*2)*bob
+      gun.position.applyAxisAngle(v(1,0,0),pitch).add(v(0,1.64,0))
     }
     // Keep both grips in the reach envelopes of the shoulders, even at high elevation.
     // Translate the held prop as one rigid piece before solving the two elbows.
@@ -167,7 +197,25 @@ export async function loadPilot(){
    for(let s of [-1,1]){
     const side=s<0?'L':'R',hand=j['hand'+side],upper=j['upper'+side],fore=j['fore'+side],boot=j['boot'+side]
     const shoulder=shoulderAt(s)
-    if(seated){
+    let pole=null
+    if(u.arms===true){
+     // Empty hands pump opposite the legs, elbows bent more in front than behind.
+     const run=motion.run,k=-s*motion.lead,front=(k+1)/2
+     const a=walk*mix(mix(-.36,.30,front),mix(-1.02,.50,front),run)+.05*(1-walk),bend=mix(mix(.16,mix(.22,.55,front),walk),mix(1.42,1.95,front),run*walk)
+     const out=mix(.10,mix(.36,.17,front),run*walk)*s,inward=s*mix(.02,mix(.02,-.40,front),run*walk)
+     const tq=j.torso.quaternion,dir=(a,x)=>v(x,-Math.cos(a),-Math.sin(a)).normalize().applyQuaternion(tq)
+     const arm=dir(a,out),low=dir(a+bend,inward),elbow=shoulder.clone().addScaledVector(arm,.312)
+     const wrist=elbow.clone().addScaledVector(low,.274)
+     Y.copy(low).negate();X.set(1,0,0).applyQuaternion(tq);X.addScaledVector(Y,-Y.dot(X)).normalize();Z.crossVectors(X,Y)
+     // The hand's own axis runs along the forearm: -z forward, y toward the thumb.
+     hand.quaternion.setFromRotationMatrix(M.makeBasis(X,Z.clone().negate(),Y.clone()))
+     hand.position.copy(wrist).sub(wristOffset.clone().applyQuaternion(hand.quaternion))
+     pole=elbow.sub(shoulder.clone().lerp(wrist,.5))
+    }else if(u.arms){ // [right, left] wrist targets in body space
+     const p=u.arms[s>0?0:1]
+     hand.position.set(p[0],p[1],p[2]).applyQuaternion(j.torso.quaternion).add(j.torso.position)
+     hand.quaternion.copy(j.torso.quaternion).multiply(p[3]===undefined?turned(.5,0,0):turned(p[3],p[4]||0,p[5]||0))
+    }else if(seated){
      const stick=controls[s<0?0:1]
      hand.quaternion.copy(stick.quaternion)
      hand.position.set(0,.118,0).applyQuaternion(hand.quaternion).add(stick.position)
@@ -176,17 +224,20 @@ export async function loadPilot(){
      hand.position.copy(gripAt(s))
      hand.position.applyQuaternion(gun.quaternion).add(gun.position)
      hand.quaternion.copy(gun.quaternion)
+     // Across the chest the left hand holds the fore-end from underneath.
+     if(low>.001)hand.quaternion.multiply(Q.identity().slerp(s<0?turned(.55,-1.35,0):turned(.15,-.35,0),low))
     }
     const wrist=wristOffset.clone().applyQuaternion(hand.quaternion).add(hand.position)
-    limb(upper,fore,shoulder,wrist,v(s*(.32+(motion?.thrust||0)*.16),-1,.31+(motion?.run||0)*walk*.13),.312,.274)
+    limb(upper,fore,shoulder,wrist,pole||v(s*(.32+(motion?.thrust||0)*.16+.25*low),-1,.31+(motion?.run||0)*walk*.13),.312,.274)
     if(first&&!seated)upper.visible=false
     else upper.visible=true
     const foot=motion?.feet[+(s>0)]
     const thigh=hip.clone().add(foot?.anchor||v(s*.095,0,0))
     const end=seated?v(s*.161,-1.064,-.531-.04*(u.forward||0)):foot.ankle
     const yaw=foot?.yaw??-s*.09
-    const pole=v(.085*s,0,-1).applyAxisAngle(up,yaw)
-    limb(j['thigh'+side],j['shin'+side],thigh,end,pole,.43,.41)
+    const knee=v(.085*s*(1-(motion?.run||0)*walk*.7),0,-1).applyAxisAngle(up,yaw),upperLeg=j['thigh'+side],shin=j['shin'+side]
+    limb(upperLeg,shin,thigh,end,knee,.43,.41)
+    if(!seated){const right=v(1,0,0).applyAxisAngle(up,yaw);hinge(upperLeg,thigh,shin.position,right);hinge(shin,shin.position,end,right)}
     boot.position.copy(end)
     boot.rotation.set(foot?.pitch??.18,yaw,foot?.roll||0,'YXZ')
     for(const name of ['thigh','shin','boot'])j[name+side].visible=!first
@@ -199,7 +250,7 @@ export async function loadPilot(){
    reduced=far
    for(const k of Object.keys(j))j[k].geometry=far?distant[k]:shapes[k]
   }
-  return {root,j,pose,detail}
+  return {root,j,pose,detail,cloth,shell}
  }
 }
 

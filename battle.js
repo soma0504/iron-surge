@@ -294,6 +294,7 @@ export class Battle{
   target.damage=.68;target.shake=.23
   target.emit('hurt');c.emit('impact');impact(victim,damage,pos,incoming)
   if(victim.hp){c.emit('spark',pos);return}
+  target.slain={by:source.id,foot:!!c.foot,hull:!victim.pilot}
   if(this.hunt||this.raid){felled(this,c,victim);return}
   // A squad slot has one life, whether the occupied suit or its parked hull falls.
   if(target.foot){

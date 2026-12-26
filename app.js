@@ -7,6 +7,8 @@ import {Battle,settings} from './battle.js'
 import {layout} from './fields.js'
 import {lobby,rules,raidRules,huntRules,hudMarkup,chart,scores,teamHUD} from './squad.js'
 import {OPEN,doorstep} from './raid.js'
+import {alive} from './hunt.js'
+import {fateScreen} from './fate.js'
 import {pairing} from './link.js'
 import {testRig,rigStep} from './studio.js'
 import {infantry,onFoot,switchSidearm,suitLift} from './foot.js'
@@ -84,12 +86,85 @@ function save(){
 }
 if(!(s.music>=0&&s.music<4))s.music=2
 save();setMusic(s.music)
-const ended=()=>modal==='win'||modal==='lost'
+const ended=()=>!!finale||modal==='win'||modal==='lost'
 // The score follows the screen: hangar until the controls are live, silence under the launch film.
 setInterval(()=>music(loading&&!id('launchMovie').hidden?'':['live','walk','unload'].includes(s.mode)&&!ended()?'battle':'hangar',.1,{still:!!modal&&s.mode!=='title'&&!ended(),over:ended()}),100)
 function toast(msg,time=2700){put('toast',msg);clearTimeout(toastTimer);toastTimer=setTimeout(()=>put('toast',''),time)}
 // Opened from the home screen the game already fills the display, so the button has nothing to do.
 if(navigator.standalone||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches&&!document.fullscreenElement)for(const b of document.querySelectorAll('[data-do="full"]'))b.hidden=true
+// ---- out of action, and the end of a match ------------------------------------
+// The battle goes on by its own rules; this only decides what the player is shown meanwhile.
+const fate=fateScreen(id('fate')),SHOCK=.75,HOLD=1.9
+let downed=null,finale=null,footing=false,hullUp=true
+const night='grayscale(1) sepia(.88) hue-rotate(85deg) saturate(2.8) brightness(1.55) contrast(1.18)'
+// The GPU picture is graded in the pipeline. The plain renderer gets the same mood from a filter.
+function tint(){
+ const q=s.stage&&s.stage.t>=s.stage.cut?s.stage.kind:'',want=q?game?.still||q==='win'?'':'grayscale(.7) contrast(1.16) brightness(.82)':s.night?night:'',el=id('viewport')
+ if(el.dataset.look!==want){el.dataset.look=want;el.style.filter=want}
+}
+function clearFate(){
+ downed=finale=null;s.stage=null;footing=false;hullUp=true;fate.clear();id('hud').classList.remove('down','over');tint()
+}
+function shotDown(c){
+ const b=c.battle,m=c.me,q=m.hp>0?null:b?c.slain:{hull:true},pilot=b?!!q&&!q.hull:c.foot&&!c.pilot.hp,k=q&&q.by>=0?b?.controllers[q.by]?.me:null
+ // On foot there is no cockpit to lose: the picture leaves the pilot at once.
+ const who=pilot?'pilot':'mech',cut=footing?0:SHOCK
+ downed={t:0,cut,whole:m.wait||0,out:false}
+ s.stage={kind:'down',dead:true,who,t:0,cut,p:(pilot?c.pilot.p:m.p).clone(),yaw:pilot?c.pilot.yaw:m.yaw}
+ release();play('down');put('notice','')
+ fate.down({text:pilot?'パイロット戦闘不能':footing?'乗機を破壊された':'機体大破',
+  by:k?(k.side===m.side?'味方 ':'敵 ')+k.code+' '+suits[roleOf(k.role)].jp+(q.foot?' のパイロット':''):q?.by===-1?'自動砲':'',foot:footing})
+ id('hud').classList.add('down')
+}
+function verdictLine(c,win){
+ const b=c.battle
+ if(!b)return win?'湾岸地区を奪還した':c.foot?'パイロット戦闘不能':'機体大破'
+ const top=Math.max(...b.score),full=top>=b.target-1e-7
+ if(b.raid)return full?win?'敵のデータを奪いきった':'自軍のデータを奪われた':'時間切れ　奪取率で決着'
+ return full&&!b.extra?win?b.target+'点に先に届いた':'敵が先に'+b.target+'点に届いた':b.extra?'延長戦で決着':'時間切れ　得点で決着'
+}
+function beginFinale(c){
+ const which=c.result,win=which==='win',b=c.battle,unit_=b?.raid?'%':''
+ finale={which,t:0,cut:downed?0:.42,landed:false}
+ release();play(which);id('hud').classList.remove('down');id('hud').classList.add('over')
+ if(downed&&!win)s.stage.kind='lost' // the wreck stays in the picture
+ else{
+  // Look up at our own machine, or at whoever on our side is still standing.
+  const mate=alive(c)||!b?null:b.teams[b.side].find(u=>u.hp>0),foot=!mate&&c.foot,u=mate||c.actor
+  s.stage={kind:which,who:foot?'pilot':'mech',t:0,cut:finale.cut,p:u.p.clone(),yaw:u.yaw,dead:!mate&&!u.hp}
+ }
+ downed=null
+ fate.close(which,{line:verdictLine(c,win),ours:b?b.score[b.side]+unit_:null,theirs:b?b.score[1-b.side]+unit_:null})
+}
+function endFinale(){
+ const which=finale.which
+ finale=null;fate.clear();id('hud').classList.remove('over');openDialog(which)
+}
+// Once per picture, after the battle has moved on.
+function followFate(dt){
+ const c=game.combat,b=c.battle
+ if(!['live','walk'].includes(s.mode))return
+ if(finale){
+  finale.t+=dt;s.stage.t+=dt
+  if(!finale.landed&&finale.t>=finale.cut){finale.landed=true;fate.land();play('slab')}
+  if(finale.t>4.2)endFinale()
+  return
+ }
+ const gone=b?!alive(c):c.result==='lost'
+ if(gone&&!downed)shotDown(c)
+ else if(downed&&!gone){downed=null;s.stage=null;id('hud').classList.remove('down');fate.up();s.force=true}
+ else if(downed){downed.t+=dt;s.stage.t+=dt}
+ if(downed){
+  if(!downed.out&&downed.t>=downed.cut){downed.out=true;fate.outside()}
+  downed.whole=Math.max(downed.whole,c.me.wait||0)
+  fate.wait(b&&!c.result?c.me.wait:null,downed.whole)
+ }else{
+  if(b&&c.foot&&hullUp&&!c.me.hp)fate.jolt()
+  footing=c.foot;hullUp=c.me.hp>0
+ }
+ // A match lost with the player's own machine lets the blow sink in first.
+ if(c.result&&(!downed||downed.t>=HOLD))beginFinale(c)
+}
 function status(msg,duration=2.3){put('notice',msg);until=s.time+duration}
 function emit(name,b,c){
  if(name=='status')status(b)
@@ -104,7 +179,7 @@ let rackTimer=0,fireDrag=null,fireDrags=new Map()
 function abortAim(){trigger.cancel();fireDrag=null;s.scope=false;inputs.focus=inputs.shot=false}
 function release(){abortAim();clearTimeout(rackTimer);down={};axis.x=axis.z=0;moveId=lookId=null;held.clear();fireDrags.clear();id('nub').style.transform='';inputs.fire=inputs.boost=false;s.tapFire=s.reloadTap=false;s.tapBoost=0}
 function toggleNight(){
- s.night=!s.night;id('viewport').style.filter=s.night?'grayscale(1) sepia(.88) hue-rotate(85deg) saturate(2.8) brightness(1.55) contrast(1.18)':''
+ s.night=!s.night;tint()
 }
 function mode(next){
  const ignition=s.mode==='boot'&&next==='live'
@@ -116,7 +191,7 @@ function mode(next){
  }
  s.mode=next;s.elapsed=0;s.force=true;until=0;put('notice','');put('floorGuide','');release()
  show('title',next=='title');show('inspect',next=='inspect');show('hud',next!='title'&&next!='inspect')
- if(next=='title'){engine(false);if(s.night)toggleNight();id('fade').style.opacity=0}
+ if(next=='title'){clearFate();engine(false);if(s.night)toggleNight();id('fade').style.opacity=0}
  if(next=='off')play('thud')
  if(next=='boot')play('boot')
  if(next=='live'){s.headX=s.headY=0;s.look=false;play('ready');status(isRifle()?'攻撃を長押し → 指を動かして照準 → 離して発射':s.cam===1?'加速を長押しで発進　武器名で切替':s.practice?'射撃演習　標的からの反撃なし':'右計器をタップで切替　長押しで武器一覧',3.45)}
@@ -198,7 +273,7 @@ async function enter(next,team=false,helmetView=false){
  if(loading)return
  const joining=room
  let movie
- dismiss(true)
+ dismiss(true);clearFate()
  loading=true;show('loading',true);put('toast','');id('progress').value=.05
  try{
   if(team)movie=playLaunch(squad.role,s.sound)
@@ -344,7 +419,9 @@ function dismount(){
 }
 function dispatch(a){
  if(a==='power'&&s.mode!=='off')return
- enable(s.sound);if(!['fire','boost'].includes(a))play('tap')
+ enable(s.sound)
+ if(finale)return
+ if(!['fire','boost'].includes(a))play('tap')
  if(picking){
   if(/^choose[0-3]$/.test(a)){pending=+a.slice(-1);indicate(hangar,pending)}
   else if(['cancelSuit','applySuit','suitInspect','suitTeam'].includes(a))commit(a)
@@ -452,6 +529,7 @@ function dispatch(a){
      return
  }
  if(s.mode!='live')return
+ if(downed)return
  if(a==='camera'){s.cam=[3,2,0,4,1][s.cam];s.look=false;s.headX=s.headY=0;s.orbit=-c.me.yaw+.54;s.elevation=-.18;s.force=true;status(['操縦席','追従視点','外部カメラ  /  ドラッグで回転','操縦者カメラ','肩越しカメラ'][s.cam],1.4)}
  if(a==='look'){s.cam=0;s.look=!s.look;s.headX=s.headY=0;s.force=true;status(s.look?'ドラッグで見回す  /  目のマークで戻る':'正面視点')}
  if(c.battle&&!c.actor.hp)return
@@ -470,6 +548,7 @@ function dispatch(a){
 }
 const instantAction=a=>a==='ascend'||a==='sensor'
 document.addEventListener('click',e=>{
+ if(finale){if(finale.t>finale.cut+.8&&e.target.closest('#fate'))endFinale();return}
  const control=e.target.closest('[data-do]'),a=control?.dataset.do
  if(!a||['fire','boost'].includes(a))return
  // Physical pointers already activated these actions on pointerdown.
@@ -484,7 +563,7 @@ function stick(e){
  id('nub').style.transform='translate('+axis.x*(id('move').offsetWidth||b.width)*.3+'px,'+axis.z*(id('move').offsetWidth||b.width)*.3+'px)'
 }
 document.addEventListener('pointerdown',e=>{
- if(loading||picking||modal||!game||s.mode=='title')return
+ if(loading||picking||modal||!game||s.mode=='title'||finale)return
  const control=e.target.closest('[data-do]'),a=control?.dataset.do
  // Secondary touch pointers may not generate a click while the move stick
  // is held. Dispatch these discrete actions immediately, without touching
@@ -525,7 +604,7 @@ document.addEventListener('pointerdown',e=>{
  }
 })
 document.addEventListener('pointermove',e=>{
- if(modal||!game)return
+ if(modal||!game||finale)return
  if(e.pointerId===moveId){stick(e);return}
  const firing=e.pointerId===trigger.owner||fireDrags.has(e.pointerId)
  const drag=e.pointerId===trigger.owner?fireDrag:fireDrags.get(e.pointerId)??(e.pointerId===lookId?lookStart:null)
@@ -575,6 +654,7 @@ document.addEventListener('keydown',e=>{
    if(e.code==='Escape'){if(room)dispatch('netLeave');else if(modal)dismiss();else dispatch('home')}
    return
  }
+ if(finale){if(!e.repeat&&['Enter','Space','Escape'].includes(e.code)&&finale.t>finale.cut+.8){e.preventDefault();endFinale()}return}
  if(e.code=='Escape'&&!e.repeat){if(modal)dismiss();else if(s.mode==='inspect')dispatch(s.note?'whole':'back');else if(s.mode!=='title')openDialog('pause');return}
  if(modal==='armory'&&/^[1-4]$/.test(e.key)){armKey(e);return}
  if(modal||loading)return
@@ -594,11 +674,12 @@ document.addEventListener('keyup',e=>{
  delete down[e.code]
 })
 window.addEventListener('blur',release)
-document.addEventListener('visibilitychange',()=>{if(document.hidden){release();if(!modal&&s.mode!='inspect'&&s.mode!='title')openDialog('pause')}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){release();if(!modal&&!finale&&s.mode!='inspect'&&s.mode!='title')openDialog('pause')}})
 function sim(dt){
  const c=game.combat
  s.time+=dt;s.elapsed+=dt
  const time=s.elapsed
+ if(finale)return
  if(s.mode==='inspect'){
   s.zoom+=(s.zoomTarget-s.zoom)*dt*10
   if(s.frozen)return
@@ -800,9 +881,7 @@ const pressed=(...keys)=>keys.some(x=>down[x])?1:0
 let lastStill='',stillFrames=0,calm=0,limit=9
 function frame(now){
  requestAnimationFrame(frame)
- if(!loading&&room?.live&&game?.combat.result&&modal&&modal!==game.combat.result){
-  dismiss(true);openDialog(game.combat.result)
- }
+ if(!loading&&!finale&&room?.live&&game?.combat.result&&modal&&modal!==game.combat.result)dismiss(true)
  if(!game||picking||modal&&(!room?.live||game.combat.result)||loading||s.mode=='title'||document.hidden){lastFrame=0;fpsStart=0;frames=0;return}
  if(lastFrame&&now-lastFrame<14.5)return
  let raw=(now-lastFrame)*.001,dt=lastFrame?Math.min(game.combat.battle ? .32 : .15,raw):.01666;lastFrame=now
@@ -852,11 +931,12 @@ function frame(now){
   const step=['board','boot','unload'].includes(s.mode)&&raw>dt&&raw<2?raw:dt
   debt+=s.mode==='boot'&&s.elapsed+step>=optics?Math.min(step,Math.max(.14,optics-s.elapsed)):step
   while(debt>=1/120){sim(1/120);debt-=1/120}
-  s.tapFire=false;let alpha=game.draw(s,dt);id('fade').style.opacity=alpha;ui();s.force=false
-  engine(s.mode==='live'||s.mode==='boot'||s.mode==='walk',game.combat.actor,!game.combat.foot&&(s.cam===0||s.cam===3))
+  s.tapFire=false;followFate(dt)
+  if(modal){debt=0;return}
+  tint();let alpha=game.draw(s,dt);id('fade').style.opacity=alpha;ui();s.force=false
+  engine((s.mode==='live'||s.mode==='boot'||s.mode==='walk')&&!downed&&!finale,game.combat.actor,!game.combat.foot&&(s.cam===0||s.cam===3))
   listen(game.combat,s.mode==='live'||s.mode==='walk')
   if(s.mode==='inspect'&&!s.inspectPilot)demo(s.bench)
-  if(game.combat.result){play(game.combat.result);openDialog(game.combat.result)}
  }catch(e){failure(e)}
 }
 

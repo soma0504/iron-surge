@@ -188,7 +188,7 @@ export function hudMarkup(){
  <div id="orders"></div></div>
  <button id="radarPanel" data-do="diagram" aria-label="戦術マップの拡大"><canvas id="tacticalRadar" width="200" height="272"></canvas></button>
  <button id="guideRoute" data-do="route" hidden></button>
- <div id="capture"></div><div id="respawn" hidden></div>
+ <div id="capture"></div>
  </div>`
 }
 let lastTick=-1,previous=null
@@ -260,8 +260,6 @@ export function teamHUD(b,mark,put,show,scan,view,n=0){
  if(loading)get('capture').style.setProperty('--read',percent+'%')
  put('capture',state)
  const up=alive(c)
- show('respawn',!up)
- if(!up)put('respawn',(u.fell==='pilot'?'パイロット戦闘不能':'機体大破')+'　再出撃まで '+Math.ceil(u.wait)+' 秒')
  if(previous!==b||lastTick>b.time||b.time-lastTick>.09){
   previous=b;lastTick=b.time
   chart(get('tacticalRadar'),b.map,b.config,b)

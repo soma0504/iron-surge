@@ -36,6 +36,7 @@ export function zoneModel(root,z){
   mat.color.setHex(color);beam.material.color.copy(mat.color);top.material.color.copy(mat.color)
   top.scale.setScalar(11*clamp(d/78,.32,2.4))
   top.position.y=24+Math.sin(time*2)*.44
+  beam.visible=top.visible=!(cam.userData.stage&&d<70) // out of the way of the picture after a hit or at the end
   beam.material.opacity=.18+.1*Math.sin(time*3)
  }
 }
@@ -73,14 +74,14 @@ export function vaultModel(root,q){
  const arcs=Array.from({length:STAGES},(_,n)=>{
   const at=k=>new T.RingGeometry(1.72,1.98,14,1,Math.PI/2-(n+k)*TAU/STAGES+.05,k*TAU/STAGES-.1)
   const base=mesh(core,at(1),flat(0x32464f,{side:T.DoubleSide}),0,.33,0),fill=mesh(core,at(1),flat(0xffd27a,{side:T.DoubleSide}),0,.345,0)
-  base.rotation.x=fill.rotation.x=-half;return {fill,at,k:1}
+  base.rotation.x=fill.rotation.x=-half;return {base,fill,at,k:1}
  })
  const ring=mesh(core,new T.TorusGeometry(1.05,.03,5,32),glow,0,2.1,0);ring.rotation.x=half
  const a=v(),b=v(),line=v(),upward=v(0,1,0)
  return (z,time,side,cam,battle)=>{
   const d=Math.hypot(q.x-cam.position.x,q.z-cam.position.z),mine=q.side===side,inside=d<34&&cam.position.y<q.top,close=d<95&&cam.position.y<q.top+40
   const color=mine?z.alarm>time?0xff4a2a:0x49ffea:0xffc24a
-  top.visible=beam.visible=!inside&&d<1100;beam.material.color.setHex(color);top.material.color.setHex(color);top.material.map=names[+mine]
+  top.visible=beam.visible=!inside&&d<1100&&!(cam.userData.stage&&d<90);beam.material.color.setHex(color);top.material.color.setHex(color);top.material.map=names[+mine]
   beam.material.opacity=.15+.08*Math.sin(time*(mine&&z.alarm>time?9:3));const k=clamp(d/11,9,70);top.scale.set(k,k*.375,1);top.position.y=q.top+8+k*.35
   const open=lift(battle);for(const g of gates){g.visible=close&&open<.99;g.scale.y=Math.max(.01,1-open)}
   core.visible=close
@@ -93,10 +94,11 @@ export function vaultModel(root,q){
    o.laser.visible=true;o.laser.position.copy(a).addScaledVector(line,.5);o.laser.scale.set(1,L,1);o.laser.quaternion.setFromUnitVectors(upward,line.normalize())
   }
   if(!close)return
+  const clear=!(cam.userData.stage&&cam.position.distanceTo(core.position)<11);chip.visible=ring.visible=clear
   const taking=z.loader>=0;chip.position.y=2.1+.1*Math.sin(time*2.4);chip.rotation.set(.68,time*(taking?3.4:.9),.785);veil.scale.setScalar(1-.35*z.meter)
   glow.color.setHex(z.contested?0xff802f:taking?0xffffff:0xffd27a);ring.scale.setScalar(taking?1.1+.35*Math.sin(time*7)**2:1)
   for(const [n,o] of arcs.entries()){
-   const k=clamp(z.meter*STAGES-n);o.fill.visible=k>.02
+   const k=clamp(z.meter*STAGES-n);o.base.visible=clear;o.fill.visible=clear&&k>.02
    if(k>.02&&Math.abs(k-o.k)>.03){o.fill.geometry.dispose();o.fill.geometry=o.at(k);o.k=k}
   }
  }

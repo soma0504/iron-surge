@@ -1,6 +1,6 @@
 import {suits,roleOf} from './roles.js'
 
-export const launchMovie = role => 'movies/'+suits[roleOf(role)].id+'.mp4?v=41'
+export const launchMovie = role => 'movies/'+suits[roleOf(role)].id+'.mp4?v=42'
 
 // Start in the original sortie tap, even when the engine is still loading.
 // The MP4 owns both timing and sound. Each sortie has its own video element.

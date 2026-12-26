@@ -47,7 +47,7 @@ function serialize(c){
   +u.ground+2*!!u.air+4*!!u.jet+8*!!c.path,u.mag]:null
  return [pos(m.p),pos(m.vel),parts.map(k=>+(m[k]||0).toFixed(3)),
   flags.reduce((x,k,i)=>x+(m[k]?1<<i:0),0),stats.map(k=>Math.round(m.stats[k])),
-  0,c.damage,c.blocked,c.hit,c.tracer,pilot]
+  !m.hp&&c.slain?(c.slain.by+2)*4+2*c.slain.foot+c.slain.hull:0,c.damage,c.blocked,c.hit,c.tracer,pilot]
 }
 export class Link{
  constructor(config,callback,notice,stopped,now=()=>performance.now()){
@@ -337,6 +337,7 @@ export class Link{
      if(a[9]>c.tracer){if(c.foot)c.emit(p.weapon?'launch':'burst');else{c.emit('fire',u.weapon);c.muzzleFlash=.1;if(u.weapon===2)u.hold=2.6}}
      if(a[8]>c.hit+.02)c.emit('impact')
     }
+    if(a[5]>0)state.slain={by:(a[5]>>2)-2,foot:!!(a[5]&2),hull:!!(a[5]&1)}
     state.damage=a[6];state.blocked=a[7];state.hit=a[8];state.tracer=a[9]
    }
    b.missiles=data.shots.map(([type,x,y,red])=>({type,p:v(...x),vel:v(...y),hostile:red!==!!b.side}))

@@ -18,6 +18,7 @@ export function felled(b,c,victim){
  m.lastHit.clear()
  m.stats.down++;if(source){source.stats.ko++;source.stats.caps+=points;c.kills++;b.score[source.side]+=points}
  m.vel.set(0,0,0);m.jet=m.air=m.brace=false;m.fell=kind
+ if(!c)target.slain={by:-1,foot:false,hull:!victim.pilot}
  if(kind==='hull')m.wait=REFIT
  else{
   m.wait=DOWN

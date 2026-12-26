@@ -1,0 +1,67 @@
+#fate{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;color:#f3f7f9}
+#fate[hidden],#fate>*{display:none}
+#fate .gloom,#fate .noise,#fate .cut{position:absolute;inset:0}
+/* ---- shot down */
+#fate.down .gloom{display:block;background:radial-gradient(ellipse at 50% 46%,transparent 34%,#2a0503a8 76%,#120201f2);animation:fateIn .16s ease-out}
+#fate.down.out .gloom{background:linear-gradient(90deg,#0c0403d0,#0c040361 36%,transparent 58%),radial-gradient(ellipse at 60% 46%,transparent 42%,#1a04038f 92%)}
+#fate.down .cut{display:block;background:#ff5b33;opacity:0;animation:fateHit .34s ease-out}
+#fate.down.out .cut{background:#050302;animation:fateOpen .55s ease-out}
+#fate.down.out.foot .cut{background:#ff5b33;animation:fateHit .34s ease-out}
+#fate.jolt .gloom{display:block;background:radial-gradient(ellipse at 50% 50%,transparent 40%,#ff3a1cb0);animation:fateHit .7s ease-out both}
+#fate.down .noise{display:block;inset:-64px;opacity:.0;background-size:256px;mix-blend-mode:screen;animation:fateNoise .78s linear both,fateShift .21s steps(3) infinite}
+#fate.down.out .noise{animation:fateNoiseOut .5s linear both,fateShift .21s steps(3) infinite}
+#fate.down .fallen{display:block;position:absolute;left:max(5.4vw,calc(env(safe-area-inset-left) + 14px));top:50%;transform:translateY(-50%);max-width:58vw}
+#fate .head{display:block;font-size:clamp(38px,12.4vh,104px);line-height:1.04;font-weight:900;letter-spacing:.03em;color:#fff;text-shadow:0 2px 0 #6d1509,0 0 34px #000c;transform:skewX(-7deg);transform-origin:0 100%;animation:fateSlam .26s cubic-bezier(.2,.9,.25,1) both}
+#fate .what{margin:.75em 0 0;font-size:clamp(14px,3.1vh,24px);font-weight:700;color:#e9d9d2;text-shadow:0 1px 5px #000;opacity:0;animation:fateIn .25s .3s ease-out both}
+#fate .what em{font-style:normal;color:#ff8a68}
+#fate .count{display:flex;align-items:baseline;gap:.55em;margin-top:clamp(12px,3.4vh,30px);width:clamp(190px,42vh,360px);flex-wrap:wrap;opacity:0;animation:fateIn .3s .85s ease-out both}
+#fate .count[hidden]{display:none}
+#fate .count span{font-size:clamp(13px,2.5vh,20px);font-weight:700;color:#d7c8c1}
+#fate .count strong{font-size:clamp(30px,7.4vh,62px);line-height:1;font-variant-numeric:tabular-nums;color:#fff}
+#fate .bar{flex:0 0 100%;height:4px;background:#ffffff2e;position:relative;overflow:hidden}
+#fate .bar:after{content:'';position:absolute;inset:0;background:#ff5a36;transform-origin:0 0;transform:scaleX(var(--k,0))}
+/* ---- back again */
+#fate.up .cut{display:block;background:#04080c;animation:fateOpen .6s ease-out both}
+/* ---- the match is decided */
+#fate.end{pointer-events:auto;cursor:pointer}
+#fate.end .gloom{display:block;background:linear-gradient(#04080cb3,transparent 24% 74%,#04080cd9);animation:fateIn .3s ease-out}
+#fate.end.lost .gloom{background:linear-gradient(#050404d1,#0504045c 24% 74%,#050404eb)}
+#fate.end.land .cut{display:block;background:#fff;animation:fateHit .3s ease-out both;opacity:0}
+#fate.end.lost.land .cut{background:#ff5b33}
+#fate.end .verdict{display:block;position:absolute;inset:0;visibility:hidden}
+#fate.end.land .verdict{visibility:visible}
+#fate .slab{position:absolute;left:-6vw;right:-6vw;top:50%;height:clamp(118px,39vh,330px);transform:translateY(-54%) skewY(-3.2deg);background:linear-gradient(90deg,#071019f2,#0a1620e6 32%,#0a162000 64%);border-block:2px solid;border-image:linear-gradient(90deg,#ffffff4d 34%,#ffffff14 70%) 1;display:flex;flex-direction:column;justify-content:center;padding-left:calc(6vw + max(7vw,env(safe-area-inset-left)));animation:fateSweep .24s cubic-bezier(.15,.85,.3,1) both}
+#fate .slab:before{content:'';position:absolute;left:0;right:0;bottom:-11px;height:7px;background:var(--tone)}
+#fate.win{--tone:#ff5a36}#fate.lost{--tone:#8e2413}
+#fate.lost .slab{background:linear-gradient(90deg,#0b0706f5,#120a08eb 32%,#120a0800 64%);border-image:linear-gradient(90deg,#ff7a5a59 34%,#ff7a5a17 70%) 1}
+#fate .slab small{font:700 clamp(11px,2.3vh,19px) monospace;letter-spacing:.16em;color:#ff9578;margin-bottom:.35em}
+#fate .slab b{font-size:clamp(58px,21vh,176px);line-height:1.02;font-weight:900;letter-spacing:.14em;color:#fff;text-shadow:0 .03em 0 #0008;animation:fateStamp .34s cubic-bezier(.16,.95,.3,1) both}
+#fate.lost .slab b{color:#cfd3d4}
+#fate .slab p{margin:.35em 0 0;font-size:clamp(14px,3vh,24px);font-weight:700;color:#dbe6ec;opacity:0;animation:fateIn .3s .42s ease-out both}
+#fate .score{position:absolute;right:max(6vw,calc(env(safe-area-inset-right) + 10px));bottom:max(9vh,calc(env(safe-area-inset-bottom) + 12px));display:flex;align-items:center;gap:1em;font-size:clamp(13px,2.5vh,20px);font-weight:700;opacity:0;animation:fateIn .3s .7s ease-out both;text-shadow:0 1px 5px #000}
+#fate .score[hidden]{display:none}
+#fate .score b{font-size:1.9em;font-variant-numeric:tabular-nums;vertical-align:-.1em}#fate .score span:first-child b{color:#83fff0}#fate .score span:last-child b{color:#ff9278}
+#fate .score i{width:2px;height:1.7em;background:#fff6;transform:skewX(-16deg)}
+#fate .tip{position:absolute;left:max(7vw,env(safe-area-inset-left));bottom:max(9vh,calc(env(safe-area-inset-bottom) + 12px));font-size:clamp(12px,2.1vh,16px);color:#c4d2da;opacity:0;animation:fateIn .4s 1.3s ease-out both;text-shadow:0 1px 4px #000}
+/* What the player cannot use while out of action is put away. */
+#hud.down :is(#move,#actions,#crosshair,#shieldKey,#dataStrip,#suit,#context,#floorGuide,#markers,#incoming,#damage,#optic,#capture,#respawn,#orders,[data-do=exit],[data-do=look],[data-do=camera]){visibility:hidden}
+#hud.over{visibility:hidden}#hud.over *{visibility:hidden!important}
+#hud.down #notice{top:auto;bottom:max(6vh,env(safe-area-inset-bottom))}
+@media(orientation:portrait){
+ #fate.down .fallen{top:auto;bottom:max(15vh,calc(env(safe-area-inset-bottom) + 70px));transform:none;max-width:88vw}
+ #fate .head{font-size:clamp(40px,14.6vw,84px)}#fate .what{font-size:clamp(14px,4.1vw,20px)}
+ #fate.down.out .gloom{background:linear-gradient(0deg,#0c0403eb 6%,#0c0403a6 34%,transparent 62%)}
+ #hud.down #notice{display:none}
+ #fate .slab{top:65%;height:clamp(150px,27vh,280px);background:linear-gradient(90deg,#071019f0,#0a1620c4)}#fate.lost .slab{background:linear-gradient(90deg,#0b0706f2,#120a08c9)}#fate .slab b{font-size:clamp(74px,25vw,150px)}#fate .slab p{font-size:clamp(14px,4vw,20px)}
+ #fate .score{right:auto;left:max(7vw,env(safe-area-inset-left));bottom:max(12vh,84px);font-size:16px}#fate .tip{bottom:max(7vh,46px);font-size:14px}
+}
+@keyframes fateIn{from{opacity:0}to{opacity:1}}
+@keyframes fateHit{from{opacity:.72}to{opacity:0}}
+@keyframes fateOpen{0%{opacity:1}30%{opacity:.94}100%{opacity:0}}
+@keyframes fateNoise{0%{opacity:.10}35%{opacity:.34}80%{opacity:.62}100%{opacity:.95}}
+@keyframes fateNoiseOut{0%{opacity:.85}100%{opacity:.055}}
+@keyframes fateShift{0%{transform:translate(0,0)}33%{transform:translate(-41px,29px)}66%{transform:translate(23px,-53px)}100%{transform:translate(-17px,-11px)}}
+@keyframes fateSlam{from{opacity:0;transform:skewX(-7deg) translateX(-34px)}to{opacity:1;transform:skewX(-7deg)}}
+@keyframes fateSweep{from{clip-path:inset(-20px 100% -20px 0)}to{clip-path:inset(-20px 0 -20px 0)}}
+@keyframes fateStamp{0%{opacity:0;transform:scale(1.55);filter:blur(7px)}55%{opacity:1;filter:none}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#fate *{animation-duration:.01s!important;animation-delay:0s!important}#fate.down .noise,#fate.down.out .noise{animation:none!important;opacity:.05}}

@@ -15,10 +15,10 @@ export function blast(scene){
  const pa=A(PUFFS,4),pb=A(PUFFS,4),pc=A(PUFFS,4);quad.setAttribute('aAt',pa);quad.setAttribute('aLife',pb);quad.setAttribute('aTone',pc);quad.instanceCount=0
  const uni={uSky:{value:new T.Color(1,1,1)},uLow:{value:new T.Color(.5,.5,.5)}};for(const k of ['gNoise','gHaze','gFog','gSun','gSunC','gScat','gMurk','gFlash','gFlashC'])uni[k]=G[k]
  const cloud=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:uni,transparent:true,depthWrite:false,premultipliedAlpha:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
-  vertexShader:`in vec4 aAt;in vec4 aLife;in vec4 aTone;out vec2 vQ;out vec3 vP;flat out vec4 vL;flat out vec4 vT;flat out vec3 vR;flat out vec3 vU;flat out float vF;
-  void main(){float s=sin(aLife.y),c=cos(aLife.y);vec2 q=mat2(c,s,-s,c)*position.xy;vR=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vU=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+  vertexShader:`in vec4 aAt;in vec4 aLife;in vec4 aTone;out vec2 vQ;out vec3 vP;flat out vec4 vL;flat out vec4 vT;flat out vec3 vR;flat out vec3 vU;flat out float vF;flat out float vG;
+  void main(){vG=max(1.2,aAt.w*.6);float s=sin(aLife.y),c=cos(aLife.y);vec2 q=mat2(c,s,-s,c)*position.xy;vR=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vU=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
    vQ=position.xy;vP=aAt.xyz+(vR*q.x+vU*q.y)*aAt.w;vL=aLife;vT=aTone;float near_=distance(aAt.xyz,cameraPosition);vF=smoothstep(.9*aAt.w,2.6*aAt.w+1.5,near_);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
-  fragmentShader:`precision highp float;in vec2 vQ;in vec3 vP;flat in vec4 vL;flat in vec4 vT;flat in vec3 vR;flat in vec3 vU;flat in float vF;${outs}
+  fragmentShader:`precision highp float;in vec2 vQ;in vec3 vP;flat in vec4 vL;flat in vec4 vT;flat in vec3 vR;flat in vec3 vU;flat in float vF;flat in float vG;${outs}
   uniform sampler2D gNoise;uniform sampler2D gHaze;uniform vec4 gFog;uniform vec3 gSun;uniform vec3 gSunC;uniform vec4 gScat;uniform vec4 gMurk;uniform vec4 gFlash;uniform vec3 gFlashC;uniform vec3 uSky;uniform vec3 uLow;
   #define texture2D texture
   ${airGLSL}
@@ -26,7 +26,7 @@ export function blast(scene){
    vec4 a=texture(gNoise,u+vec2(0.,age*.05)),b=texture(gNoise,u*2.7-vec2(0.,age*.11));float n=a.r*.62+b.g*.5;
    float body=(1.-r)*1.25+n*1.15-.86-age*.55*vL.w;float d=smoothstep(0.,.55,body);if(d<=.004)discard;
    // Keep the puff from being cut off where it meets the ground, and from filling the lens.
-   float soft=smoothstep(0.,1.,(vP.y-vT.w)/max(.05,1.2))*.85+.15;d*=soft*vF;if(d<=.004)discard;
+   float soft=smoothstep(0.,1.,(vP.y-vT.w)/vG)*.97+.03;d*=soft*vF;if(d<=.004)discard;
    float s=sin(vL.y),c=cos(vL.y);vec2 q=mat2(c,s,-s,c)*(vQ+(vec2(a.g,b.r)-.5)*.9);vec3 n3=normalize(vR*q.x+vU*q.y+cross(vR,vU)*sqrt(max(.05,1.-dot(q,q))));
    float hot=vT.x>=2.?vT.x-2.:0.;vec3 tone=hot>0.?vec3(.17,.155,.145):vec3(vT.x,vT.y,vT.z);
    float wrap=clamp(dot(n3,gSun)*.6+.4,0.,1.),thick=clamp(body*1.4,0.,1.);
@@ -73,6 +73,13 @@ export function blast(scene){
   for(let i=0;i<2;i++)puff(p.x+rnd(.2,-.2)*size,p.y+rnd(.2,-.2)*size,p.z+rnd(.2,-.2)*size,{size:.16*size,grow:.75*size,life:rnd(1,.45),vx:rnd(2,-2),vy:rnd(2.4),vz:rnd(2,-2),drag:3,rise:1.5,a:.34,tone:[.5,.49,.48]})
   light(p,size*17,9+size*7,.09,color)
  }
+ // A wreck goes on burning: a column of dark smoke with a glow at its foot.
+ function smoulder(p,k=1){
+  const t=rnd(.36,.2),x=rnd(1.5,-1.5)*k,z=rnd(1.5,-1.5)*k
+  puff(p.x+x,p.y,p.z+z,{size:1.3*k,grow:rnd(5.2,3)*k,life:rnd(4,2.4),vx:rnd(1.6,-.2),vz:rnd(1.6,-.2),vy:rnd(6,3.4)*k,drag:.45,rise:1.2,a:rnd(.92,.68),tone:[t,t*.96,t*.92]})
+  if(Math.random()<.85)puff(p.x+x*.7,p.y-1.4*k,p.z+z*.7,{hot:rnd(1.2,.75),size:.8*k,grow:1.9*k,life:rnd(.7,.35),vy:rnd(6,2.4)*k,rise:5,a:.95})
+  if(Math.random()<.2){for(let i=0;i<5;i++)spark(p,11*k,.035*k,.9,-.2);light(p,rnd(150,80)*k,30*k,.24,0xff7a30)}
+ }
  // Ground stirred up by jets, landings and hulls coming down.
  function stir(p,size,n=1,out=0){const f=ground(p.x,p.z,p.y+1);for(let i=0;i<n;i++){const a=rnd(TAU);puff(p.x+Math.cos(a)*size,f+.5*size,p.z+Math.sin(a)*size,{size:.7*size,grow:2.4*size,life:rnd(1.7,.8),vx:Math.cos(a)*rnd(4+out,1+out*.4),vz:Math.sin(a)*rnd(4+out,1+out*.4),vy:rnd(2.4,.5),drag:2.6,rise:.6,a:rnd(.44,.24),tone:dust,floor:f})}}
  function water(p,size){const w=[.82,.88,.9];for(let i=0;i<20;i++){const a=rnd(TAU),r=rnd(3)*size;puff(p.x+Math.cos(a)*r,p.y,p.z+Math.sin(a)*r,{size:rnd(1.3,.6)*size,grow:rnd(2.4,1)*size,life:rnd(1.2,.6),vx:Math.cos(a)*rnd(8,2)*size,vz:Math.sin(a)*rnd(8,2)*size,vy:rnd(20,8)*(.45+size*.4),drag:.8,rise:-19,a:.7,tone:w,floor:p.y-1})}}
@@ -88,7 +95,7 @@ export function blast(scene){
   line.instanceCount=j;rain.visible=j>0;if(j)for(const a of [sa,sb]){a.clearUpdateRanges();a.addUpdateRange(0,j*4);a.needsUpdate=true}
   lamp.life=Math.max(0,lamp.life-dt)
  }
- return {burst,muzzle,stir,water,light,update,
+ return {burst,muzzle,stir,smoulder,water,light,update,
   // The renderer asks for the light of the moment just before it draws.
   shine(){const k=lamp.life/lamp.max;G.gFlash.value.set(lamp.at.x,lamp.at.y,lamp.at.z,k>0?lamp.reach:0);G.gFlashC.value.copy(lamp.color).multiplyScalar(lamp.power*k*k)},
   place(floor,tint,sky,low){ground=floor;dust=tint;uni.uSky.value.copy(sky);uni.uLow.value.copy(low)},
