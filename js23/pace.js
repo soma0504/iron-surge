@@ -1,0 +1,84 @@
+// Even motion. Two things make a picture stutter although the machine is fast enough: a clock that only
+// counts whole milliseconds, and a quality setting that sits just above what the device can hold.
+const BEAT=1/60
+// Phones report 16, 17, 17 milliseconds for three equal frames. Taken at their word the world would
+// move one, two and three steps in turn. So a gap that is close to a whole number of screen beats counts
+// as exactly that, and what is lost or won on the way is paid back in single steps.
+export class Beat{
+ constructor(){this.owed=0}
+ reset(){this.owed=0}
+ step(raw){
+  const n=Math.round(raw/BEAT);if(n<1||n>6||Math.abs(raw-n*BEAT)>.0031){return raw}
+  let dt=n*BEAT;this.owed+=raw-dt
+  if(Math.abs(this.owed)>.0125){const k=Math.sign(this.owed)/120;dt+=k;this.owed-=k}
+  return dt
+ }
+}
+const KEY='is07-pace',LOW=.4
+// Watches for frames that come late and moves the size at which the world is drawn. Such a step costs
+// nothing (Pipeline.fit), so a burst of fire or a crowd of machines is answered within a few frames, and
+// the full size comes back as soon as the moment has passed. The size that held is remembered for each
+// setting, and the next battle starts with it.
+export class Pace{
+ constructor(){
+  this.saved={v:2};try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o?.v===2)this.saved=o;else if(o?.v===1&&o.q>0)this.saved.auto=o.q}catch(e){}
+  this.key='';this.use('auto',.95,1.06)
+ }
+ // The setting in force: its usual size, and the largest one that makes sense. Returns the size to start with.
+ use(key,usual,most){
+  if(this.key===key&&this.most===most)return this.q
+  const q=+this.saved[key];this.key=key;this.most=most;this.q=this.sure=Math.min(most,q>=LOW?q:usual)
+  this.back=1.5;this.up=6;this.fails=0;this.trial=0;this.slow=false;this.hold=0;this.rose=9;this.mean=1/60;this.from=0;this.drip=this.check=null;this.clear();return this.q
+ }
+ clear(){this.heat=this.calm=this.need=0;this.need=this.back;this.skip=10;this.n=this.late=0}
+ keep(){this.saved[this.key]=+this.sure.toFixed(3);try{localStorage.setItem(KEY,JSON.stringify(this.saved))}catch(e){}}
+ // One frame of `raw` seconds, at the time `now`. Returns the new size, or 0 if it stays.
+ frame(raw,now){
+  if(raw>.4){this.clear();return 0}
+  if(this.skip>0){this.skip--;return 0}
+  const beat=this.slow?1/30:1/60,miss=raw>beat*1.45?Math.min(2,Math.round(raw/beat)-1):0,was=this.q
+  this.heat=this.heat*.93+miss;this.mean+=(raw-this.mean)*.05;this.rose+=raw;this.calm=this.heat>1.5?0:this.calm+raw;this.n++;if(miss)this.late++
+  if(this.slow&&this.mean<.024)this.slow=false
+  // The full size came back because less had not helped. If it now runs worse after all, that was wrong.
+  if(this.check&&--this.check.n<=0){const c=this.check;this.check=null;if(this.mean>c.mean*1.1){this.q=this.sure=c.q;this.hold=0;this.slow=false;this.clear();this.keep();return this.q}}
+  if(this.calm>1.5)this.from=0
+  if(this.heat>2.3)this.lower(this.heat>3.6?.86:.92,now)
+  else{
+   if(this.n>=150){this.trickle(this.late/this.n,now);this.n=this.late=0}
+   if(this.trial&&(this.trial+=raw)>3){this.trial=0;this.sure=this.q;this.up=Math.max(6,this.up*.7);this.keep()}
+   if(this.calm>this.need&&!this.trial){
+    if(this.q<this.sure*.995){this.q=Math.min(this.sure,this.q*1.05);this.need=.3;this.calm=0;this.rose=0;if(this.q===this.sure){this.need=this.up;this.fails=0;this.back=1.5}}
+    else if(this.need<this.up)this.need=this.up
+    else if(this.q<this.most*.995){this.q=Math.min(this.most,this.q*1.04);this.trial=1e-6;this.calm=0;this.rose=0}
+    else this.calm=0
+   }
+  }
+  return this.q===was?0:this.q
+ }
+ lower(k,now){
+  this.heat*=.3;this.calm=0;this.need=this.back
+  if(now<this.hold)return
+  if(this.rose<2.5){ // the last step up did not hold: wait longer before the next one
+   if(this.trial){this.trial=0;this.q=this.sure;this.up=Math.min(90,this.up*2);this.skip=3;this.rose=9;return}
+   this.need=this.back=Math.min(12,this.back*2);if(++this.fails>2){this.fails=0;this.sure=this.q;this.keep()}
+  }
+  this.rose=9
+  if(!this.from){this.from=this.q;this.then=this.mean;this.wait=30}
+  if(this.q<this.from*.68||this.q<=LOW){
+   if(this.wait-->0){this.heat=2;return} // give the average a moment to follow
+   // Much less is drawn and it is no faster: something else holds the game up. Back to the full size.
+   if(this.mean>this.then*.92){this.check={n:70,q:this.q,mean:this.mean};this.q=this.sure=Math.max(this.from,this.sure);this.hold=now+40000;this.slow=this.mean>.0315&&this.mean<.0365;this.from=0;this.clear();return}
+   this.from=0;if(this.q<=LOW){this.hold=now+8000;this.sure=LOW;this.keep();return}
+   return
+  }
+  this.q=Math.max(LOW,this.q*k);this.skip=3
+ }
+ // A frame lost here and there is no burst, yet it shows. Come down a little, as long as that helps.
+ trickle(rate,now){
+  if(rate<.035||now<this.hold){if(rate<.02)this.drip=null;return}
+  const d=this.drip??={q:this.sure,rate,count:0}
+  if(d.count>=3&&rate>d.rate*.75){this.q=this.sure=d.q;this.hold=now+40000;this.drip=null;this.keep();return}
+  if(d.count>=3){d.count=0;d.rate=rate;d.q=this.sure}
+  d.count++;this.trial=0;this.sure=Math.max(LOW,Math.min(this.sure,this.q)*.95);this.q=Math.min(this.q,this.sure);this.up=Math.min(90,this.up*1.5);this.keep()
+ }
+}
