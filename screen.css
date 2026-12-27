@@ -178,3 +178,5 @@ footer .sortie{border-color:#ff8a63;color:#ffb69e;background:linear-gradient(105
 #movieAction{left:max(18px,env(safe-area-inset-left))}
 #skipLaunch{right:max(18px,env(safe-area-inset-right))}
 #skipLaunch span{color:#ffb259;letter-spacing:1px}
+
+.glides .marker,.glides #crosshair{left:0;top:0;will-change:transform,translate}
