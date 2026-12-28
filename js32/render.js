@@ -1,0 +1,851 @@
+import {previewPilot,compression} from './gait.js'
+import {formOf,joinedOf,feel,LIST} from './forms.js'
+import {edges as heat} from './edge.js'
+import {bay} from './studio.js'
+import {loadPilot,scout} from './pilot.js'
+import {crewStation} from './cabin.js'
+import {equipment} from './viewmodel.js'
+import {T,gfx,clamp,TAU,up,v,group,mesh,box,face,flat,metal,radial,mix,ease,loadModel} from './parts.js'
+import {landscape} from './world.js'
+import {cockpit} from './pit.js'
+import {eyeOf,weaponFor} from './roles.js'
+import {barrelPoint} from './grip.js'
+import {G} from './gfx.js'
+import {blast} from './blast.js'
+import {SKIES} from './sky.js'
+import {TIERS} from './pipeline.js'
+import {hold} from './sketch.js'
+import {Rig,arm} from './rig.js'
+import {scenery} from './scenery.js'
+import {Combat} from './combat.js'
+const halfPi=Math.PI/2
+// One picture on every device: WebGL 2 drives the whole frame (pipeline.js). Browsers without
+// a graphics card fall back to the drawing routine in software.js.
+async function rendererForGame(){
+ const opts={antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'},canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',opts)
+ // Light is kept in half floats all the way through, so the card has to be able to draw to them.
+ if(!gl||!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float')){
+   const {CPU}=await import('./software.js')
+   return new CPU()
+ }
+ const module=await import('../vendor/three.module.min.js'),{WebGLRenderer,PMREMGenerator}=module
+ const {install}=await import('./gfx.js');install(module)
+ const renderer=new WebGLRenderer({...opts,canvas,context:gl});renderer.outputColorSpace=T.LinearSRGBColorSpace
+ const [{begin},{Pipeline},{Heavens,loadSky}]=await Promise.all([import('./surfaces.js'),import('./pipeline.js'),import('./sky.js')])
+ begin(renderer);hold(renderer)
+ arm(renderer.getContext());renderer.pipe=new Pipeline(renderer);renderer.heavens=new Heavens(renderer,new PMREMGenerator(renderer));renderer.skies=await Promise.all([0,1,2].map(loadSky))
+ return renderer
+}
+function effects(scene){
+ const plasma=flat(0x91fffe,{glow:9}),orange=flat(0xff6a21,{glow:9}),smoke=flat(0x454444),gold=flat(0xffdb83,{glow:9})
+ const pellet=new T.IcosahedronGeometry(1,0),cube=new T.BoxGeometry(),glow=radial()
+ const pool=[],trails=[],rings=[],scans=[]
+ // Sample the ejection port with the same world transform as the bore.
+ // The bolt takes longer than the case's flight, so one shell is enough.
+ const shell=group(scene),caseVel=v(),caseAxis=v(),brass=gfx.on?metal(0xa87838,{pbr:{nrm:'rubber',space:'object',scale:1.4,metal:.9,rough:.34}}):flat(0xd49844)
+ mesh(shell,new T.CylinderGeometry(.18,.24,1.25,10),brass,0,0,0)
+ mesh(shell,new T.CylinderGeometry(.257,.257,.103,10),brass,0,-.605,0)
+ mesh(shell,new T.CylinderGeometry(.158,.158,.048,10),smoke,0,.62,0)
+ shell.visible=false
+ let shellLife=0,shellSize=1
+ function eject(receiver,big=false){
+  shell.position.copy(receiver.localToWorld(big?v(.82,-1.72,1.3):v(.57,1.27,-1.58)));shellSize=big?1.35:1
+  receiver.getWorldQuaternion(shell.quaternion)
+  caseVel.set(big?9:13.6,big?4:5.85,3.54).applyQuaternion(shell.quaternion)
+  caseAxis.set(.58,.27,.87).normalize()
+  shell.rotateX(-Math.PI/2)
+  shellLife=1.33;shell.visible=true
+ }
+ const scanGeometry=new T.RingGeometry(.96,1,52).rotateX(-Math.PI/2)
+ const rich=gfx.on?blast(scene):null
+ let cursor=0
+ for(let i=0;i<100&&!rich;i++){let o=mesh(scene,pellet,gold,0,0,0);o.visible=false;pool.push({o,life:0,vel:v()})}
+ for(let i=0;i<64;i++){let o=mesh(scene,cube,plasma,0,0,0);o.visible=false;trails.push(o)}
+ function particles(pos,scale,big=false){
+   if(rich){rich.burst(pos,scale,big);flash(pos,big?15*scale:3.4*scale,big?.1:.13,0xff973f);return}
+   let count=big?34:7
+   for(let j=0;j<count;j++){
+    let q=pool[cursor++%pool.length]
+    q.o.position.copy(pos);q.o.visible=true;q.o.material=j%3==0?orange:gold
+    q.vel.set(Math.random()-.5,Math.random()-.18,Math.random()-.5).normalize().multiplyScalar((12+Math.random()*20)*scale)
+    q.life=q.max=big?.55+Math.random():.28+Math.random()*.24;q.size=scale*(big?1.2+Math.random()*2.9:.18+Math.random()*.39)
+    q.big=big
+   }
+   flash(pos,big?39*scale:7*scale,.28,0xff973f)
+ }
+ function flash(pos,size,duration,color){
+  let o=new T.Sprite(new T.SpriteMaterial({color,map:glow,blending:T.AdditiveBlending,depthWrite:false}));if(rich)o.material.color.multiplyScalar(2.2)
+  scene.add(o);o.position.copy(pos);o.scale.setScalar(size);rings.push({o,life:duration,max:duration})
+ }
+ // The cannon: a ball of fire at the brake, gas thrown out of its ports, dust off the ground.
+ function cannon(p,dir){
+  flash(p,11,.13,0xffa851);flash(p,4.6,.2,0xffe2b0)
+  if(rich)rich.cannon(p,dir);else particles(p,1.1)
+ }
+ function beam(a,b,small=false){
+   let mat=flat(small?0xffec9a:0xffde99,{transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+   let o=mesh(scene,cube,mat,0,0,0,small?.016:.81,small?.016:.81,a.distanceTo(b));o.position.lerpVectors(a,b,.5);o.lookAt(b)
+   let life=small?.082:.14
+   rings.push({o,life,max:life});flash(b,small?.47:15,.28,small?0xffb356:0x43e7ff)
+ }
+ // Two tapered ribbons sweep right to left, then their tail catches up to
+ // the cutting edge. Build once per effect pool, not once per strike.
+ const edges=[]
+ const geometry=new T.BufferGeometry(),xyz=[],colors=[],indices=[]
+ for(let i=0;i<=40;i++){
+   const t=i/40,a=1.63*(1-t),width=Math.sin(t*Math.PI)**.75
+   for(let k=0;k<3;k++){
+     const r=14-(k===0?3.75:k===1?.261:0)*width
+     xyz.push(Math.sin(a)*r,0,-Math.cos(a)*r)
+     colors.push(...(k===0?[.008,.001,0]:k===1?[1,.25,.031]:[1,.97,.65]))
+     if(i&&k>0){let j=i*3+k;indices.push(j-4,j-1,j,j-4,j,j-3)}
+   }
+ }
+ geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices)
+ function swing(p,yaw,duration=.22){
+   let q=edges.find(e=>e.life<=0)
+   if(!q){
+    const mount=group(scene),o=mesh(mount,geometry,flat(0xffffff,{vertexColors:true,transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),0,0,0)
+    edges.push(q={mount,o})
+   }
+   q.mount.position.copy(p);q.mount.rotation.set(.025,yaw,.344,'YXZ')
+   q.o.rotation.y=-.96;q.mount.visible=true;q.max=q.life=duration
+ }
+ let elapsed=0
+ function update(dt,shots,cam){
+   elapsed+=dt;rich?.update(dt,cam)
+   if(shellLife>0){
+    shellLife-=dt;shell.visible=shellLife>0
+    shell.position.addScaledVector(caseVel,dt);caseVel.y-=dt*19.5
+    shell.rotateOnAxis(caseAxis,dt*14.6)
+    shell.scale.setScalar(clamp(shellLife*5)*shellSize)
+   }
+   for(const q of edges)if(q.life>0){
+     q.life-=dt;q.mount.visible=q.life>0
+     const t=1-clamp(q.life/q.max)
+     q.o.rotation.y=-.959+3.441*ease(t*1.3)
+     q.o.material.opacity=.94*Math.sin(Math.PI*t)**.57
+     q.o.scale.setScalar(.89+.21*t)
+   }
+   for(let q of pool){
+    if(!q.o.visible)continue
+    q.life-=dt
+    if(q.life<=0){q.o.visible=false;continue}
+    q.o.position.addScaledVector(q.vel,dt);q.vel.y-=17*dt;q.vel.multiplyScalar(Math.exp(-2*dt));q.o.scale.setScalar(q.size*Math.min(1,q.life*3))
+    if(q.big&&q.life<q.max*.69){q.o.material=smoke;q.vel.y+=dt*26}
+   }
+   let n=0
+   for(let i=0;i<trails.length;i++){
+    let a=shots[i],o=trails[i];o.visible=!!a;if(!a)continue
+    if(a.type===6){
+      o.material=a.hostile?orange:plasma
+      o.position.copy(a.p);o.scale.setScalar(.639+.282*Math.sin(elapsed*12))
+      if(a.vel.lengthSq()===0){
+        const wave=scans[n]||(scans[n]=mesh(scene,scanGeometry,flat(0xffffff,{transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false}),0,0,0))
+        const t=(elapsed*.83+n++*.34)%1
+        wave.visible=true;wave.position.copy(a.p);wave.position.y+=.18
+        wave.material.color.copy(o.material.color)
+        wave.material.opacity=.65*(1-t*t);wave.scale.setScalar(.54+15.46*t)
+      }
+      o.rotation.set(elapsed,elapsed*2.1,elapsed*.62);continue
+    }
+    let w=a.type===7?.061:a.type===5?.146:a.type===0?.28:.61;o.material=a.hostile?orange:a.type===1||a.type===5?gold:plasma
+    if(a.type===1&&a.vel.lengthSq()>180**2){w=.36;rich?.trace(a.p,a.vel,dt)}
+    o.position.copy(a.p);o.scale.set(w,w,a.type===7?.61:a.type===5?1.31:a.type==1?w<.5?7.5:4:6);o.lookAt(a.p.clone().add(a.vel))
+   }
+   for(let i=n;i<scans.length;i++)scans[i].visible=false
+   for(let i=rings.length-1;i>=0;i--){
+     let q=rings[i];q.life-=dt;q.o.material.opacity=clamp(q.life/q.max)
+     if(q.grow)q.o.scale.setScalar(q.grow*(.25+1.2*(1-q.life/q.max)))
+     if(q.life<=0){q.o.removeFromParent();q.o.material.dispose();if(q.unique)q.o.geometry.dispose();rings.splice(i,1)}
+   }
+ }
+ // White water thrown up where a hull breaks the surface.
+ const foam=flat(0xe8fbff),wake=[]
+ function splash(p,size=1){
+  if(rich)rich.water(p,size)
+  else for(let j=0;j<18;j++){
+   const q=pool[cursor++%pool.length],a=Math.random()*TAU,r=Math.random()
+   q.o.position.copy(p).add(v(Math.cos(a)*3*size,0,Math.sin(a)*3*size));q.o.visible=true;q.o.material=foam
+   q.vel.set(Math.cos(a)*(4+r*7),11+Math.random()*13,Math.sin(a)*(4+r*7)).multiplyScalar(.45+size*.4)
+   q.life=q.max=.55+Math.random()*.5;q.size=size*(.3+Math.random()*.55);q.big=false
+  }
+  const o=mesh(scene,scanGeometry,flat(0xe8fbff,{transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}),p.x,p.y+.12,p.z)
+  rings.push({o,life:.9,max:.9,grow:9*size})
+ }
+ // A round that bites into a machine. A charge of shot lands as one flare, not seven.
+ let bite=-1
+ const struck=(p,k)=>{
+  if(!rich){particles(p,k);return}
+  const first=elapsed-bite>.03||elapsed<bite;rich.struck(p,k,first);if(first){bite=elapsed;flash(p,4.6*k,.12,0xffb35c)}
+ }
+ return {particles,struck,beam,swing,flash,eject,cannon,splash,update,rich,clear(){update(5,[]);rich?.clear()}}
+}
+export async function createEngine(parent,progress,emit){
+ const renderer=await rendererForGame(),pipe=renderer.pipe,heavens=renderer.heavens;progress(.35)
+ const photos=['kagami-facades.webp','kagami-ground.webp'].map(file=>new T.TextureLoader().loadAsync(file).then(t=>t.image).catch(()=>null))
+ const [assemble,sky,makePilot,cityPictures]=await Promise.all([loadModel().then(m=>(progress(.53),m)),pipe?null:new T.TextureLoader().loadAsync('horizon.png'),loadPilot(),Promise.all(photos)])
+ const backend=renderer.isSoftware?'CPU':'WebGL 2'
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.045,1400)
+ parent.replaceChildren(renderer.domElement)
+ const world=landscape(scene,assemble,sky),player=assemble(scene),pit=cockpit(scene),fx=effects(scene)
+ // Sun, sky light, haze and backdrop of a place all come from one of the three HDR skies.
+ let climate=null,surface=null
+ function weather(i,murk=null){
+  if(!pipe)return
+  climate=SKIES[i];heavens.use(i,renderer.skies[i])
+  world.hemi.visible=world.rim.visible=false;world.key.position.copy(climate.dir).multiplyScalar(200);world.key.color.copy(G.gSunC.value);world.key.intensity=1;if(murk)world.key.color.multiply(new T.Color(.16,.52,.50))
+  if(heavens.mesh.parent!==scene)scene.add(heavens.mesh)
+  G.gAmb.value.set(...(murk?[.30,.80,.86,.5]:[1,1,1,i===2?.5:.8]));scene.environment=heavens.env;scene.environmentIntensity=climate.env*(murk?.95:1);scene.background=null;scene.fog??=new T.FogExp2(0,.001)
+  G.gFog.value.set(...climate.fog,1);G.gMurk.value.set(...(murk||[0,0,0,0]))
+  // Smoke takes its light from the same sky, and dust its colour from the ground of the place.
+  const e=climate.env/Math.PI,low=heavens.uni.uGround.value
+  fx.rich.place((x,z,y)=>combat.battle?combat.battle.site.floor(x,z,y):0,[[.36,.34,.27],[.46,.41,.34],[.80,.84,.90]][i],new T.Color(1.9*e,2.5*e,3.2*e),new T.Color(low.r*e*2,low.g*e*2,low.b*e*2))
+ }
+ // Widen the outside frustum while keeping the original cabin projection.
+ // Conjugate the XY correction into the shell's parent space so head turns,
+ // recoil and portrait scaling also leave the panel hit targets aligned.
+ const cabinView=new T.Matrix4(),fromView=new T.Matrix4(),expand=new T.Matrix4()
+ // The picture also sits a little higher on the screens than the cabin does, so that
+ // whoever stands on the ground ahead is not hidden behind the instruments.
+ function cabinLens(base,wide){
+   const shell=pit.shell,rise=wide&&!renderer.isSoftware?.15:0
+   const rest=[seat.root,rider.root]
+   shell.matrixAutoUpdate=!wide;for(const o of rest)o.matrixAutoUpdate=!wide
+   if((cam.userData.rise||0)!==rise||rise&&cam.userData.aspect!==cam.aspect){
+    cam.userData.rise=rise;cam.userData.aspect=cam.aspect
+    if(rise)cam.setViewOffset(1e3*cam.aspect,1e3,0,500*rise,1e3*cam.aspect,1e3)
+    else cam.clearViewOffset()
+   }
+   if(!wide)return base
+   const k=1.36,open=k*Math.tan(base*Math.PI/360)
+   cam.updateMatrixWorld()
+   pit.rig.updateWorldMatrix(true,false)
+   cabinView.multiplyMatrices(cam.matrixWorldInverse,pit.rig.matrixWorld)
+   fromView.copy(cabinView).invert()
+   expand.set(k,0,0,0, 0,k,rise*open,0, 0,0,1,0, 0,0,0,1)
+   fromView.multiply(expand).multiply(cabinView)
+   for(const o of [shell,...rest]){o.updateMatrix();o.matrix.premultiply(fromView);o.matrixWorldNeedsUpdate=true}
+   return 360/Math.PI*Math.atan(open)
+ }
+ const viewRig=equipment(pit.rig,player),trails=heat(scene)
+ // The camera eye sees the machine's own arms and weapons, not a prop in front of the lens.
+ const HELD=[2.3,1.35,.9],BOX=[2.3,2.3,.9],HIP=[1.0,-1.65,0],LOWER=[[HELD,HIP],[[.12,1,-.2]],[[.13,1.1,-.22],0,[.3,2.5,-.5]],[HELD,BOX]]
+ let bare=false,lifted=false
+ // The cannon at the hip would be hidden behind the instruments: the picture lifts it, and its fire with it.
+ const shown=p=>lifted?p.clone().add(v(HIP[0],-HIP[1],HIP[2]).applyAxisAngle(up,combat.me.yaw)):p
+ function sleeves(on){
+  if(on===bare)return
+  bare=on
+  // Bit 3 marks what casts a shadow and is left alone.
+  const put=(o,n)=>o.layers.mask=o.layers.mask&8|1<<n
+  player.root.traverse(o=>put(o,on?1:0))
+  if(!on)return
+  for(const name of ['armR','armL'])player.j[name].traverse(o=>put(o,0))
+  for(const o of [player.j.shield,player.extra?.screen])o?.traverse(q=>put(q,1))
+ }
+ const seat=crewStation(pit.rig),rider=makePilot(pit.rig),inArm={},peer=v(),soldier=makePilot(scene),drone=scout(scene)
+ // Seen from inside the helmet the shoulder pads would fill the view: the arms come without them there.
+ for(const k of ['upperL','upperR']){
+  const all=rider.j[k].geometry,bare=all.clone(),c=all.attributes.color,p=all.attributes.position,at=all.index,keep=[]
+  for(let i=0,n=(at?at.count:p.count);i<n;i+=3){const q=[0,1,2].map(e=>at?at.getX(i+e):i+e),h=q.reduce((a,e)=>a+p.getY(e),0)/3,far=q.reduce((a,e)=>a+Math.hypot(p.getX(e),p.getZ(e)),0)/3;if(c.getX(q[0])-c.getZ(q[0])>.12&&h>-.17||far>.088&&h>-.14)continue;keep.push(...q)}
+  bare.setIndex(keep);inArm[k]=[all,bare]
+ }
+ seat.stow(rider.j.carbine)
+ const shadow=face(scene,flat(0x091018,{map:radial(),transparent:true,opacity:.67,depthWrite:false}),0,.092,0,1.38,1.08)
+ shadow.rotation.x=-halfPi
+ const foes=Array.from({length:3},()=>assemble(scene,true))
+ // Keep parked robots as one draw each, with the raised hatches baked in.
+ for(let ally of world.allies){
+  ally.detail(true)
+  const merged=new T.BufferGeometry(),p=[],n=[],c=[],uv=[]
+  ally.root.updateWorldMatrix(true,true)
+  let inverse=ally.root.matrixWorld.clone().invert()
+  ally.root.traverseVisible(obj=>{
+   if(!obj.isMesh)return
+   let local=new T.Matrix4().multiplyMatrices(inverse,obj.matrixWorld)
+   let geo=(obj.geometry.index?obj.geometry.toNonIndexed():obj.geometry.clone()).applyMatrix4(local)
+   let a=geo.attributes
+   for(let [field,arr] of [[a.position,p],[a.normal,n],[a.color,c],[a.uv,uv]])for(let val of field.array)arr.push(val)
+   geo.dispose()
+  })
+  for(let [name,arr,stride] of [['position',p,3],['normal',n,3],['color',c,3],['uv',uv,2]])merged.setAttribute(name,new T.Float32BufferAttribute(arr,stride))
+  ally.root.clear();mesh(ally.root,merged,ally.mat,0,0,0).userData.scenery=true
+ }
+ const remotePilots=[],friendly=[],fields=[],normalFog=scene.fog,daylight=world.key.color.clone()
+ let deck,benchFx,benchTrails,activeMap=-1
+ function theatre(battle){
+   const key=battle?.map.id??-1
+   if(battle){
+    // Also needed for a rematch on the same field with more pilots.
+    while(foes.length<battle.rivals.length)foes.push(assemble(scene,true))
+    while(friendly.length<battle.friends.length)friendly.push(assemble(scene,false,true))
+   }
+   if(key===activeMap&&!(pipe&&!climate))return
+   if(activeMap>=0){
+    fields[activeMap].dispose()
+    fields[activeMap]=null
+   }
+   if(drowned)submerge(false,{haze:0x99bed7,fog:.0036,tint:0xfff2d9,index:0})
+   if(pipe)pipe.cut=true
+   activeMap=key;world.root.visible=key<0
+   if(battle){
+    const map=battle.map
+    if(!fields[key])fields[key]=scenery(scene,world,map,renderer.isSoftware===true,cityPictures)
+    fields[key].root.visible=true
+    if(pipe){weather(map.index);return}
+    scene.fog=new T.FogExp2(map.haze,map.fog);scene.background.setHex(map.haze)
+    world.key.color.setHex(map.tint);world.key.intensity=2.43;world.hemi.intensity=1.64
+    world.sky.children[0].material.color.setHex(map.sky)
+
+   }else if(pipe)weather(0)
+   else{
+    scene.fog=normalFog;scene.background.setHex(0x99bed7);world.key.color.copy(daylight);world.sky.visible=true;world.sky.scale.setScalar(1);world.sky.children[0].material.color.setHex(0xffffff)
+    world.hemi.color.setHex(0xe2f3ff)
+   }
+ }
+ // Below the surface: short sight, green light and no sky.
+ let drowned=false,lean=false
+ function submerge(on,map){
+  if(on===drowned)return
+  drowned=on
+  if(pipe){pipe.cut=true;weather(map.index,on?[.050,.200,.210,.0125]:null);return}
+  scene.fog.color.setHex(on?0x1c5661:map.haze);scene.fog.density=on?.0125:map.fog
+  scene.background.setHex(on?0x1c5661:map.haze)
+  world.key.intensity=on?1.25:2.43;world.key.color.setHex(on?0x9fe6e6:map.tint)
+  world.hemi.intensity=on?1.15:1.64;world.hemi.color.setHex(on?0x86d3d6:0xe2f3ff)
+ }
+ let ratio=1,width=0,height=0,inspection=false
+ // Hand the finished scene to the pipeline with the look of the moment.
+ let lastPhase='',lastCam=0,lastScene=null;const warm=new Set();let known=null
+ const benchGrade={tint:[1,1,1.01],lift:[-.004,0,.004],sat:1.02,contrast:1.1},benchSun=v(14,25,-16).normalize()
+ // Joining a machine takes a long list of places; the weakest cards have no room for it.
+ let staged=null;const rigs=[],joint=!pipe||renderer.capabilities.maxVertexUniforms>=420
+ const mood={down:{tint:[1.07,.965,.90],lift:[.012,.002,-.002],sat:.52,contrast:1.16},lost:{tint:[.97,1,1.04],lift:[0,.002,.008],sat:.36,contrast:1.12},win:{tint:[1.05,1.01,.94],lift:[0,0,.002],sat:1.16,contrast:1.14}}
+ // Slide from the look of the place to the look of the moment.
+ function graded(base,act){
+  if(!act)return base
+  const to=mood[act.kind],k=act.t>=act.cut?1:clamp(act.t/act.cut)*.55,q=(a,b)=>a+(b-a)*k
+  return {...base,tint:to.tint.map((x,i)=>q(base.tint[i],x)),lift:to.lift.map((x,i)=>q(base.lift[i],x)),sat:q(base.sat,to.sat),contrast:q(base.contrast,to.contrast)}
+ }
+ function present(view,s,dt,battle,phase,inside,pilotView,review){
+  const bay=view!==scene,act=s.stage&&s.stage.t>=s.stage.cut?s.stage:null
+  if(act!==staged){pipe.cut=true;staged=act}
+  if(view!==lastScene||phase!==lastPhase&&(phase==='walk'||lastPhase==='walk'||phase==='inspect')||s.cam!==lastCam||s.scope!==pipe.scoped)pipe.cut=true
+  lastScene=view;lastPhase=phase;lastCam=s.cam;pipe.scoped=s.scope
+  rigs.length=0;for(const list of [bay?null:foes,bay?null:friendly,[player]])if(list)for(const r of list){r.shade.visible=false;rigs.push(r.rig??=new Rig(r.root,r.j.pelvis,scene))}
+  shadow.visible=false
+  if(bay){G.gSun.value.copy(benchSun);G.gSunC.value.setRGB(9.5,8.6,7.3,T.LinearSRGBColorSpace);view.userData.key.color.copy(G.gSunC.value);G.gMurk.value.w=0;G.gHallC.value.w=0;G.gWeather.value.set(0,0,0,0);G.gAmb.value.set(1,1,1,1);for(const q of G.gDimB.value)q.w=-1e9}
+  else if(climate){if(lastScene!==view||!battle)G.gAmb.value.set(...(drowned?[.30,.80,.86,.5]:[1,1,1,climate===SKIES[2]?.5:.8]));if(!battle)for(const q of G.gDimB.value)q.w=-1e9;G.gSun.value.copy(climate.dir);G.gSunC.value.setRGB(...climate.color,T.LinearSRGBColorSpace);G.gWeather.value.set(...climate.weather);G.gScat.value.x=climate.glare
+   if(!battle){const k=world.indoors;G.gHall.value.set(0,-8,52.6,27.4);G.gHallR.value.set(1,0,0,30.4);G.gHallC.value.set(1.5,1.62,1.75,world.hangar.visible?28:0);G.gFog.value.x=climate.fog[0]*1.5}
+   else{const h=fields[activeMap].hall;if(h){G.gHall.value.set(h.x,h.z,h.w/2,h.d/2);G.gHallR.value.set(h.c,h.s,h.y-.3,h.kind==='vault'?h.y+8.8:h.y+h.h);if(h.kind==='vault')G.gHallC.value.set(1.9,2.02,2.1,h.fh);else G.gHallC.value.set(2.5,2.3,1.95,h.fh||4.2)}else G.gHallC.value.w=0}
+  }
+  const place=bay?-2:activeMap;const first=!warm.has(place)||battle&&battle!==known;if(first){warm.add(place);known=battle;renderer.compile(view,cam)}
+  const close=review||phase==='inspect';(bay?benchFx:fx).rich.shine()
+  pipe.render(view,cam,{rigs:joint?rigs:null,still:bay?null:battle?fields[activeMap]?.still:null,local:bay?.12:.26,time:s.time,dt,sky:bay?null:heavens,span:bay?[12,24,60]:phase==='walk'?[13,75,520]:[30,130,620],
+   front:bay?null:pit.crisp(inside&&!pilotView&&!s.scope),key:(bay?.17:climate?.key||.17)*(inside&&!s.scope?.62:1),expoMin:.07,expoMax:battle?.75:.8,motion:s.motion&&!bay&&(!inside||phase==='live')?.45:0,grade:bay?benchGrade:climate&&graded(climate.grade,s.stage),bloom:bay?.05:.06,vignette:act&&act.kind!=='win'?1.5:inside?.7:1,flare:!bay&&!inside&&!drowned,
+   focus:close&&bay?Math.max(1,Math.hypot(cam.position.x,cam.position.z)-(review?.9:2)):0,aperture:.0085,maxBlur:.007})
+  if(first&&!bay)rehearse(battle)
+ }
+ // A phone prepares a shader, a picture or a mesh the first time it is drawn, and the game stands still
+ // for that moment. So everything a battle can show is drawn once behind the loading picture: every
+ // room, every class in both versions, smoke, fire and shells. A corner of the picture is enough.
+ function rehearse(battle){
+  const p=combat.actor.p.clone().add(v(0,14,-30)),d=v(0,0,-1),undo=[],all=[player,...foes,...friendly],plain=player.mat,was=G.gMurk.value.w
+  while(battle&&remotePilots.length<2)remotePilots.push(makePilot(scene))
+  if(battle){battle.rivals.forEach((u,i)=>foes[i]?.equip(u.role));battle.friends.forEach((u,i)=>friendly[i]?.equip(u.role))}
+  trails.warm()
+  fx.particles(p,1,true);fx.cannon(p,d);fx.beam(p,p.clone().add(d));fx.beam(p,p.clone().add(d),true);fx.splash(p);fx.swing(p,0);fx.eject(player.j.rifle);fx.update(.03,[],cam)
+  const show=o=>{if(o.isLight||battle&&o===world.root)return;undo.push(o,o.visible,o.frustumCulled,o.layers.mask);o.visible=true;o.frustumCulled=false;o.layers.mask|=1;for(const c of o.children)show(c)}
+  show(scene)
+  const main=pipe.main,look={rigs:joint?rigs:null,still:battle?fields[activeMap]?.still:null,time:0,dt:.016,sky:heavens,motion:.45,flare:true,focus:20,maxBlur:.007,front:pit.front}
+  const free=on=>{for(const o of [...(look.still?[...look.still.near,...look.still.far].map(e=>e.mesh):[]),...rigs.flatMap(e=>[e.fine,e.light])])o.frustumCulled=on}
+  free(false);main.scissor.set(0,0,24,24);main.scissorTest=true
+  for(const low of [0,2,3,true]){
+   for(const r of all)r.detail(low)
+   for(const c of pipe.lamps)c.userData.age=99
+   if(low===true){plain.transparent=true;plain.needsUpdate=true}
+   pipe.cut=true;pipe.render(scene,cam,look)
+  }
+  plain.transparent=false;plain.needsUpdate=true
+  free(true);main.scissor.set(0,0,main.width,main.height);main.scissorTest=false
+  for(const r of all)r.detail(false)
+  for(let i=0;i<undo.length;i+=4){undo[i].visible=undo[i+1];undo[i].frustumCulled=undo[i+2];undo[i].layers.mask=undo[i+3]}
+  fx.clear();for(const c of pipe.lamps)c.userData.age=99
+  pipe.rehearse([...new Set([0,1,2,3,...steps.map(e=>e[0])])]);pipe.cut=true
+ }
+ const combat=new Combat(world.obstacles,(a,b,c)=>{
+  if(a=='block')fx.particles(b,.71)
+  if(a=='spark')fx.particles(b,combat.foot?.22:1)
+  // Metal that is struck flares up, more for a heavier blow, and far off enough to be seen at all.
+  if(a==='struck'){const far=clamp(cam.position.distanceTo(b)/110,.8,2.1);fx.struck(b,clamp(.75+(c||10)/42,.85,2)*far)}
+  if(a==='trace')fx.beam(b,c,true)
+  if(a=='explode')fx.particles(b,c??1,true)
+  if(a=='beam'){fx.beam(b,c);fx.flash(b,16,.137,0xffd38d);fx.rich?.light(b,240,58,.2,0xffd38d)}
+  if(a==='discharge'&&c===2)fx.eject(player.j.rail)
+  if(a==='discharge'&&weaponFor(combat.me.role,c)?.heavy){const d=combat.direction();fx.cannon(shown(b),d);fx.eject(player.j.pod,true)}
+  else if(a==='discharge'&&player.root.visible){const hue=c===2?0x67f6ff:0xffbb67;fx.flash(b,c===2?6.5:3.35,.119,hue);fx.rich?.muzzle(b,c===2?5:3,hue)}
+  if(a=='swing'&&renderer.isSoftware)fx.swing(b,c)
+  if(a==='slam'){fx.particles(b,1.5);fx.flash(b,13,.16,0xffa04a);for(let i=0;i<3;i++)fx.particles(v(b.x+(i-1)*3.4,b.y,b.z),.8)}
+  if(a==='splash')fx.splash(b,c)
+  if(a==='cleave'){fx.particles(b,1.92);fx.flash(b,17,.147,0xffbd69)}
+  emit(a,b,c)
+ })
+ combat.muzzle=player.muzzle
+ progress(.75)
+ // The steps of quality that a setting can use, the lightest first: the effects (see TIERS), how many
+ // pixels are gathered and shown, and the size `at` which the step draws its usual share. Within a step
+ // the drawn size moves freely; only when it stays low or high for a while does the step change.
+ const ladder=(setting,small)=>setting==='low'?[[0,7e5,7e5,.55]]
+  :setting==='max'?small?[[5,13e5,3e6,1.15]]:[[3,3e6,3e6,1.25],[4,3e6,3e6,1.6]]
+  :small?[[0,9e5,9e5,.55],[1,15e5,15e5,.75],[2,15e5,15e5,.95]]:[[0,9e5,9e5,.55],[1,21e5,21e5,.75],[2,21e5,21e5,.95],[3,21e5,21e5,1.12]]
+ let steps=ladder('auto',true),step=2,plan='',low=0,high=0
+ const wide=1.12
+ let blank=false
+ function arrange(){
+  const [tier,gather,show,at]=steps[step],part=n=>Math.min(devicePixelRatio,Math.sqrt(n/(width*height))),a=part(show),b=Math.min(a,part(gather)),W=Math.round(width*a),H=Math.round(height*a)
+  if(renderer.domElement.width!==W||renderer.domElement.height!==H){renderer.setSize(W,H,false);blank=true}
+  pipe.setTier(tier);pipe.resize(Math.round(width*b),Math.round(height*b),share(at),wide)
+ }
+ const share=at=>plan.startsWith('low')?1:clamp(ratio/at,.72,wide)
+ function climb(dt){
+  const next=steps[step+1]
+  low=step&&ratio<steps[step][3]*.76?low+dt:0;high=next&&ratio>next[3]*.88?high+dt:0
+  if(low>1.2)step--;else if(high>6)step++;else return
+  low=high=0;arrange()
+ }
+ // `start` is asked for a size when the setting is a new one: it gets the usual size and the largest. The
+ // finest setting also names the least it may settle at, so that it always deserves its name: every effect
+ // stays, and the figures on the instruments stay sharp.
+ function resize(setting='auto',scale=ratio,start=null){
+   width=innerWidth;height=innerHeight;ratio=clamp(scale,pipe?.4:.46,pipe?2:1.35)
+   lean=setting==='low'||setting==='auto'&&ratio<.66
+   if(pipe){
+    const small=Math.min(width,height)<560,key=setting+small;pipe.lean=small
+    if(key!==plan){plan=key;steps=ladder(setting,small);low=high=0;step=steps.length-1;const top=steps[step][3],end=steps[0][3];if(start)ratio=setting==='max'?start(top,top*wide,end*.87,end*.74):start(top,top*wide);while(step&&ratio<steps[step][3]*.8)step--}
+    arrange();cam.aspect=width/height;cam.updateProjectionMatrix();return
+   }
+   let pixels=setting=='max'?2520000:setting=='low'?480000:1250000*ratio*ratio
+   if(renderer.isSoftware)pixels=setting=='max'?700000:setting=='low'?117600:Math.max(132000,Math.min(384000,631000*ratio*ratio))
+   if(renderer.isSoftware&&combat.battle&&setting!=='max'){
+    pixels=setting==='low'?92800:clamp(230400*ratio*ratio,96000,250000)
+   }
+   if(inspection&&renderer.isSoftware&&setting!=='low')pixels=setting==='max'?1260000:Math.max(356000,pixels)
+   let density=Math.min(inspection&&setting==='max'?Math.max(1.8,devicePixelRatio):devicePixelRatio,Math.sqrt(pixels/(width*height)))
+   const W=Math.round(width*density),H=Math.round(height*density)
+   if(renderer.domElement.width!==W||renderer.domElement.height!==H||!renderer.img&&renderer.isSoftware)renderer.setSize(W,H,false)
+   cam.aspect=width/height;cam.updateProjectionMatrix()
+ }
+ resize()
+ function setVeil(r,ghost,enemy,time){
+   if(r.mat.transparent!==ghost){
+    r.mat.transparent=ghost;r.mat.depthWrite=!ghost;r.mat.needsUpdate=true
+   }
+   r.mat.opacity=ghost?(enemy?.055:.235)+.024*Math.sin(19*time):1
+   if(ghost){r.shade.visible=false;r.mat.color.set(0xa9faff)}
+ }
+ // Hands need a moment: the gun comes up and goes down at a finite speed, and a change of
+ // weapon lowers the old one before the new one is raised.
+ function settle(r,u,aim,weapon,dt){
+   if(r.unit!==u||u.dead){r.unit=u;r.aim=aim;r.gun=weapon;r.swap=0;r.knee=0}
+   if(!(u.role===0||u.role===3)){r.aim=aim;r.gun=weapon;r.swap=0;return}
+   if(u.slash>0){r.gun=weapon;r.swap=0}
+   else if(weapon!==r.gun&&!r.swap)r.swap=.3
+   if(r.swap){r.swap=Math.max(0,r.swap-dt);if(r.swap<=.15)r.gun=weapon}
+   r.aim+=clamp((r.swap>.15?0:aim)-r.aim,-dt*8,dt*10)
+ }
+ // Whatever the pose asks for, a joint this heavy cannot turn further than this in one frame.
+ const HEAVY=['armR','elbowR','handR','indexR','rifle','pod','blade','armL','elbowL','handL','shield','nozzleR','nozzleL','vaneL'],turned=new T.Quaternion()
+ function slew(r,who,role,slash,t,dt){
+   if(!(role===0||role===3)){r.slewAt=-9;return}
+   const fresh=!(t-r.slewAt<.2&&t>=r.slewAt)||r.slewOf!==who,most=(slash>0?30:13)*dt,far=(slash>0?40:16)*dt
+   r.slewAt=t;r.slewOf=who;r.held??={}
+   for(const k of HEAVY){
+    const o=r.j[k],h=r.held[k]??={q:new T.Quaternion(),p:v()}
+    if(!o)continue
+    if(!fresh&&h.on===o.visible){
+     const a=h.q.angleTo(o.quaternion);if(a>most)o.quaternion.copy(turned.copy(h.q).slerp(o.quaternion,most/a))
+     if(k==='shield'){const d=h.p.distanceTo(o.position);if(d>far)o.position.lerpVectors(h.p,o.position,far/d)}
+    }
+    h.on=o.visible;h.q.copy(o.quaternion);h.p.copy(o.position)
+   }
+ }
+ function showRobot(r,u,hostile,s,t,dt,lens=false){
+   const wreck=!hostile&&u===combat.me&&stage?.dead&&stage.who==='mech'?stage:null,gone=wreck?0:u?.dead
+   if(!u||gone>1.45||(hostile&&combat.battle&&u.side!==combat.me.side&&u.p.distanceToSquared(combat.actor.p)>680**2)){r.root.visible=r.shade.visible=false;return}
+   r.equip(u.role)
+   r.root.visible=true
+   if(hostile){
+    const near=renderer.isSoftware?(combat.battle||s.quality!=='max'?0:64)
+     :combat.battle?(s.quality==='low'?34:pipe&&pipe.tier<1?48:80):(s.quality==='low'?87:148)
+    const d=u.p.distanceTo(cam.position);r.detail(d>near||(renderer.isSoftware||!combat.battle?false:d>16?3:2))
+   }
+   r.root.position.copy(u.p);r.root.rotation.set(0,u.yaw,gone?Math.min(1.5,gone*gone*2):0,'YXZ')
+   r.root.position.y-=Math.min(3,(gone||0)*2)
+   // Our own machine does not vanish: it drops to its knee where it was hit and burns there.
+   if(wreck){r.root.position.y=wreck.y;r.root.rotation.x=.13*wreck.fold;r.root.rotation.z=.10*wreck.fold}
+   const left=hostile&&u.hp>0&&!!combat.battle?.controllers[u.id]?.foot
+   let air=u.air||u.ground===false
+   settle(r,u,hostile?left||u.role===2&&u.weapon===2?0:1:s.mode=='live'?(u.ready||0):0,hostile?(u.weapon??0):combat.weapon,dt)
+   // A machine whose pilot has climbed out waits on one knee with the hatch up.
+   r.knee=wreck?wreck.fold:hostile?clamp(r.knee+(left?dt/1.05:-dt/.6)):s.kneel
+   const open=wreck?0:hostile?ease(r.knee*1.4):s.hatch
+   if(r.knee>0&&combat.battle&&!u.dead){
+    // Foot and knee are nine metres apart: lean the whole machine with the ground under them.
+    const at=(x,z)=>{const q=v(x,0,z).applyAxisAngle(up,u.yaw).add(u.p);return clamp(combat.battle.site.floor(q.x,q.z,u.p.y+2.2)-u.p.y,-2.2,2.2)}
+    const front=at(-1.5,-3.6),back=at(1.4,3.7),k=ease(r.knee)
+    r.root.rotation.x=k*clamp(Math.atan2(front-back,7.3),-.28,.28);r.root.position.y+=k*(front+back)/2
+   }
+   const stand={drive:u.drive,cloaked:u.cloaked,cycle:u.cycle,walk:u.pace,open,run:+u.jet,jet:u.jet,stride:u.forward??1,strafe:u.strafe??0,air:+air,
+    aim:hostile&&u.role===2&&u.weapon===2?(u.ready||0):r.aim,stance:u.drawn,recoil:u.recoil,attack:u.slash,leftShot:u.leftShot,look:0,pitch:u.pitch,weapon:r.gun,guard:u.guard||0,time:t,crouch:r.knee,form:formOf(u),joined:joinedOf(u)}
+   if(wreck)Object.assign(stand,{walk:0,run:0,jet:false,air:0,aim:0,attack:0,recoil:0,pitch:.5*wreck.fold,guard:0,cycle:wreck.cycle??=u.cycle})
+   stand.headcam=lens
+   r.pose(stand)
+   // Everyone else's cannon flashes too.
+   if(hostile&&u.role===0&&r.gun===1&&u.recoil>(r.kick||0)+.3&&!u.dead){r.root.updateMatrixWorld(true);fx.cannon(r.j.pod.localToWorld(barrelPoint(v(),1,0,0)),v(0,0,-1).applyQuaternion(r.j.pod.getWorldQuaternion(new T.Quaternion())))}
+   r.kick=u.recoil
+   if(!wreck&&u.slash>0&&!u.dead&&!u.cloaked&&stand.weapon===3&&!renderer.isSoftware){
+    const d=u.p.distanceTo(cam.position)
+    if(d<320)trails.draw(r,u,stand.form,k=>r.pose({...stand,attack:k}),hostile&&u.side!==combat.me.side,d)
+   }
+   slew(r,u,u.role,u.slash,t,dt)
+   const ghost=!!(u.cloaked&&u.hp&&s.mode!=='inspect')
+   // Jets near the ground and heavy landings raise dust.
+   if(fx.rich&&combat.battle&&!u.dead&&s.mode!=='inspect'){
+    const site=combat.battle.site,h=u.p.y-site.floor(u.p.x,u.p.z,u.p.y+1),dry=u.p.y-h>(site.sea??-1e4)
+    if(dry&&r.lift>2.4&&h<.7&&!ghost)fx.rich.stir(u.p,3.2,11,24)
+    r.lift=h<.7?0:Math.max(r.lift||0,h)
+    if(dry&&u.jet&&h<8&&!ghost){r.dust=(r.dust||0)+dt*13;while(r.dust>1){r.dust--;fx.rich.stir(u.p,2.2,1,13)}}
+   }
+   setVeil(r,ghost,hostile&&u.side!==combat.me.side,t)
+   if(combat.battle&&r.shade.visible!==undefined){
+    const g=combat.battle.site.floor(u.p.x,u.p.z,u.p.y+1),h=u.p.y-g
+    r.shade.visible=r.root.visible&&h<14&&!ghost;r.shade.position.set(u.p.x,g+.17,u.p.z+.7);r.shade.scale.set(17+h,12+h,1)
+   }
+   if(ghost)return
+   if(u.dead>0||wreck)r.mat.color.set(wreck?0x9c8d85:0x433c39)
+   else if(u.recoil>.58&&hostile)r.mat.color.set(0xffc488)
+   else r.mat.color.set(s.mode==='inspect'?0xffffff:0xf4f4f8)
+ }
+ // The view from outside: over the wreck, or up at whoever is left standing.
+ let stage=null
+ function direct(q,battle,portrait){
+  const mech=q.who==='mech',high=q.kind!=='win',c=q.p.clone();c.y=(q.y??q.p.y)+(mech?high?6.2:10.4:high?.5:1.25)
+  if(!mech&&q.dead)c.addScaledVector(v(0,0,-1).applyAxisAngle(up,q.yaw+(q.turn||0)),.85)
+  const far=(mech?high?33:27:high?3.5:3.1)*(portrait?mech?1.5:1.25:1),tilt=high?mech?.33:.78:mech?-.13:-.02
+  const arm=a=>v(-Math.sin(a)*Math.cos(tilt),Math.sin(tilt),-Math.cos(a)*Math.cos(tilt))
+  if(q.az===undefined){ // take the side with the clearest line of sight
+   const trees=(battle?.map.trees||[]).filter(o=>Math.abs(o.x-c.x)<far+6&&Math.abs(o.z-c.z)<far+6),light=battle&&climate?climate.dir:null
+   let best=-1e9
+   for(const a of high?[2.5,-2.5,.7,-.7,1.6,-1.6,3.1,0]:[.55,-.55,.95,-.95,.15,1.5,-1.5,2.4,-2.4]){
+    const d=arm(q.yaw+a),flat_=Math.hypot(d.x,d.z)
+    let score=Math.min(far,combat.wall(c,d,far+2))
+    for(const turn of [0,.13,.26]){const e=turn?arm(q.yaw+a+turn):d;for(const o of trees){const x=o.x-c.x,z=o.z-c.z,k=(x*e.x+z*e.z)/flat_;if(k>2&&k<far+3&&Math.abs(x*e.z-z*e.x)/flat_<o.r+1.6&&o.y>c.y+k*e.y/flat_-1.5)score-=7}}
+    if(!mech&&battle?.raid)for(const {vault:{core:o}} of battle.zones){const x=o.x-c.x,z=o.z-c.z,k=Math.hypot(x,z);if(k<5&&k>.1&&Math.abs(o.y-c.y)<3)score-=9*(x*d.x+z*d.z)/(k*flat_)} // not across the data console
+    if(light)score+=5*(d.x*light.x+d.z*light.z) // and the one with the sun on it
+    if(score>best+2){best=score;q.az=q.yaw+a}
+   }
+  }
+  const t=q.t-q.cut,a=q.az+t*(high?.055:.075),d=arm(a),reach=far*(high?1-.05*Math.min(1,t/7):1-.09*Math.min(1,t/4))
+  cam.position.copy(c).addScaledVector(d,Math.max(mech?7:1.1,Math.min(reach,combat.wall(c,d,reach+1.5)-1.2)))
+  const floor=battle?battle.site.floor(cam.position.x,cam.position.z,cam.position.y+2):0
+  cam.position.y=Math.max(cam.position.y,floor+(mech?1.5:.3))
+  // The words stand on the left, so the subject keeps to the right of them.
+  const side=portrait?0:high?.17:.235,at=c.clone();if(!portrait)at.addScaledVector(v(Math.cos(a),0,-Math.sin(a)),far*side*(cam.aspect/1.78))
+  else at.y-=mech?high?6:2.2:.55
+  if(high&&!portrait)at.y+=mech?1.4:.42
+  cam.up.set(0,1,0);cam.lookAt(at);return portrait?64:mech?46:50
+ }
+ function draw(s,dt){
+  stage=s.stage||null
+  const act=stage&&stage.t>=stage.cut?stage:null
+  cam.userData.stage=act
+  if(stage?.dead){ // whoever was hit falls to the ground; a hull then folds up and burns
+   const hull=stage.who==='mech',land=combat.battle?combat.battle.site.floor(stage.p.x,stage.p.z,stage.p.y+(hull?2:.6)):Math.min(stage.p.y,0)
+   stage.y=Math.max(land,stage.p.y-13*stage.t*stage.t)
+   if(!hull&&stage.turn===undefined){ // the pilot falls to whichever side has room for it
+    stage.turn=0;const cores=combat.battle?.raid?combat.battle.zones.map(z=>z.vault.core).filter(o=>Math.abs(o.y-stage.p.y)<2):[]
+    for(const k of [0,.6,-.6,1.2,-1.2,1.9,-1.9,2.6,-2.6,3.14]){
+     const d=v(0,0,-1).applyAxisAngle(up,stage.yaw+k),blocked=cores.some(o=>{const x=o.x-stage.p.x,z=o.z-stage.p.z,l=clamp((x*d.x+z*d.z)/2)*2;return Math.hypot(x-d.x*l,z-d.z*l)<1.5})
+     if(!blocked&&combat.wall(v(stage.p.x,stage.p.y+.4,stage.p.z),d,2.4)>2.2){stage.turn=k;break}
+    }
+   }
+   if(stage.y<=land+.01)stage.fold=clamp((stage.fold||0)+dt/.95);else stage.fold=0
+   if(hull&&fx.rich&&dt>0){stage.smoke=(stage.smoke||0)+dt*13;while(stage.smoke>1){ // from the far side of the hull, so that the hull stays in sight
+    stage.smoke--;const away=v(stage.p.x-cam.position.x,0,stage.p.z-cam.position.z);if(away.lengthSq()>1)away.normalize().multiplyScalar(2.6)
+    fx.rich.smoulder(away.add(v(stage.p.x,stage.y+10.4-3*stage.fold,stage.p.z)))
+   }}
+  }
+   const changed=inspection!==(s.mode==='inspect')
+   inspection=s.mode==='inspect'
+   if(changed||activeMap!==(combat.battle?.map.id??-1)||width!==innerWidth||height!==innerHeight)resize(s.quality)
+   let m=combat.me,time=s.time,ratio=cam.aspect,portrait=ratio<1
+   let phase=s.mode,pilotView=phase==='live'&&s.cam>=3,review=phase==='inspect'&&s.inspectPilot,inside=!act&&(pilotView||phase==='off'||phase==='boot'||phase==='live'&&s.cam===0||phase==='board'&&s.elapsed>2.13||phase==='unload'&&s.elapsed<.55)
+   if(act)pilotView=false
+   const battle=combat.battle
+   theatre(battle)
+   // Only our CPU renderer defines isSoftware. GPU renderers omit it.
+   player.equip(m.role)
+   // Preserve the high-detail hangar. When GPU acceleration is unavailable,
+   // use the baked lighter rig during combat, even in single-player.
+   player.detail(renderer.isSoftware===true&&!inspection&&s.quality!=='max'||(renderer.isSoftware||inspection||inside?0:2))
+   const showroom=phase==='inspect'&&!review
+   if(inspection&&!deck){deck=bay();benchFx=effects(deck);benchTrails=heat(deck);if(pipe){deck.environment=heavens.bench;deck.environmentIntensity=1.5}}
+   const frameScene=inspection?deck:scene
+   if(review&&soldier.root.scale.x===1)benchFx.clear()
+   if(soldier.root.parent!==frameScene)frameScene.add(soldier.root,shadow)
+   const ratioPilot=review?9.35:1
+   soldier.root.scale.setScalar(ratioPilot)
+   shadow.scale.set(1.38*ratioPilot,1.08*ratioPilot,1)
+   if(player.root.parent!==frameScene)frameScene.add(player.root,player.shade)
+   let fov=portrait?88:65
+   pit.rig.visible=inside
+   world.bridge.visible=phase==='board'&&s.elapsed<2.13&&s.first
+   world.bridge.position.y=0
+   const armed=inside&&(phase==='live'||phase==='boot'&&s.elapsed>3)&&s.cam!==3&&m.hp>0&&!renderer.isSoftware
+   trails.begin()
+   sleeves(armed);lifted=armed&&m.role===0&&combat.weapon===1
+   if(!inspection&&(!inside||armed)){
+    showRobot(player,m,false,s,time,dt,armed)
+    // Seen from this close a raised gun would fill half a screen, so the picture lets it hang
+    // lower, and to the right of the instruments.
+    if(armed){const o=LOWER[m.role]?.[player.gun],k=m.role===2&&player.gun===2?(m.drawn??1):player.aim||0;if(o)player.root.position.add(v(o[0]*k,-o[1]*k,o[2]*k).applyAxisAngle(up,m.yaw))}
+   }
+   else{
+    // Cockpit weapons and the inspection model share the exterior material.
+    player.mat.color.set(0xffffff)
+    setVeil(player,!!(inside&&m.cloaked&&m.hp),false,time)
+   }
+   if(showroom){player.mat.color.set(0xffffff);player.root.position.set(0,0,0);player.root.rotation.set(0,0,0)}
+   viewRig(combat,inside&&(phase==='live'||phase==='boot'&&s.elapsed>3)&&s.cam!==3,dt,s.motion,armed)
+   for(let i=0;i<foes.length;i++)showRobot(foes[i],combat.enemies[i],true,s,time,dt)
+   for(let i=0;i<friendly.length;i++)showRobot(friendly[i],battle?.friends[i],true,s,time,dt)
+   trails.end()
+   player.root.visible=(!inside||armed)&&!review&&(!battle||!!m.hp||act?.dead&&act.who==='mech')
+   player.shade.visible=player.root.visible&&!armed&&!m.cloaked&&(battle?m.p.y-battle.site.floor(m.p.x,m.p.z,m.p.y+1)<14:m.p.y<12)
+   seat.root.visible=inside;rider.root.visible=pilotView||inside&&phase==='live'&&!!s.look
+   let count=0
+   if(battle)for(const c of battle.controllers){
+    if(c===combat||!c.foot||c.pilot.p.distanceToSquared(combat.actor.p)>battle.range**2)continue
+    if(c.me.side!==m.side&&!battle.visible.has(c.pilot))continue
+    const rig=remotePilots[count]??(remotePilots[count]=makePilot(scene))
+    const detailsAt=(renderer.isSoftware?34:s.quality==='low'?58:92)*(s.scope?4:1)
+    rig.detail(c.pilot.p.distanceToSquared(combat.actor.p)>detailsAt**2)
+    rig.root.visible=true;rig.root.position.copy(c.pilot.p);rig.root.rotation.y=c.pilot.yaw
+    rig.pose(c.pilot,time,false,null,false,false);count++
+   }
+   for(let i=count;i<remotePilots.length;i++)remotePilots[i].root.visible=false
+   const lying=act?.dead&&act.who==='pilot'
+   soldier.root.visible=(act?act.who==='pilot':phase==='walk')||review
+   shadow.visible=soldier.root.visible&&(combat.pilot.ground||review)
+   drone(combat.foot?combat.drone:null,time)
+   if(soldier.root.visible){
+    let u=combat.pilot
+    soldier.root.position.copy(u.p);soldier.root.rotation.set(0,u.yaw,0,'YXZ')
+    if(lying){const k=ease(act.t/.6);soldier.root.position.copy(act.p).y=act.y+.16*k;soldier.root.rotation.set(-1.5*k,act.yaw+act.turn,0,'YXZ')}
+    shadow.position.copy(u.p).y=u.p.y+.024
+    if(review){
+     time=s.bench.time
+     const float=s.pilotMode==='dash'||s.pilotMode==='fly'
+     soldier.root.position.set(0,float?4.06+.48*Math.sin(time*3):.028,0)
+     shadow.position.set(0,.04,0)
+    }
+    soldier.pose(review?previewPilot(u,time,s.pilotMode,s.previewGun%2):u,time,false,null,!review&&!act&&s.cam===1,false)
+   }
+   let fade=0
+   const at=(p,yaw,pitch,roll=0)=>{cam.position.copy(p);cam.rotation.set(pitch,yaw,roll,'YXZ')}
+   if(act){
+    fov=direct(act,battle,portrait)
+   }else if(review){
+    const flying=s.pilotMode==='fly'||s.pilotMode==='dash'
+    // Keep the muzzle, boots and pack inside narrow screens even on a bank.
+    const widthNeeded=s.pilotMode==='dash'?2.86:flying?2.35:2.19
+    const d=(portrait?Math.max(3.7,widthNeeded/ratio):Math.max(2.67,widthNeeded/ratio))*s.zoom*ratioPilot
+    const focus=s.focus===2?soldier.j.head.position.clone().add(v(0,.052,-.015)):v(0,s.focus===1?1.23:.905,0)
+    let center=focus.multiplyScalar(ratioPilot).add(soldier.root.position)
+    if(flying&&s.focus!==2)center.y-=1.12
+    if(!s.focus)center.z-=ratioPilot*(s.pilotMode==='dash'?.157:.084)
+    let arm=v(Math.sin(s.orbit)*Math.cos(s.elevation),Math.sin(s.elevation),-Math.cos(s.orbit)*Math.cos(s.elevation))
+    cam.position.copy(center).addScaledVector(arm,d);cam.position.y=Math.max(.39,cam.position.y);cam.lookAt(center);fov=50
+   }else if(phase==='inspect'){
+    const q=s.bench
+    player.pose({...q,open:s.hatch,weapon:s.previewGun,snipe:q.pose==='aim',form:formOf(q),joined:joinedOf(q)})
+    const a=s.orbit,close=clamp((1-s.zoom)/.7)
+    const center=(portrait?7.53:7.49)*(1-close)+close*(15.85-q.drive.power*1.177-q.drive.sink*.7)
+    const distance=portrait?Math.max(34.95,(17.28-1.73*close)/ratio):Math.max(26.96,20/ratio)
+    // Use a longer focal length for the overall stance, without changing
+    // the repeatable close-ups of the fingers and maintenance marks.
+    const lens=1.29-.29*close
+    const d=distance*s.zoom*lens*(s.focus===3&&portrait?1.29:1)
+    // The rifle on the back stands a little taller than the other machines.
+    const muzzleHigh=m.role===0&&s.previewGun===1,longCarry=m.role===2||muzzleHigh
+    let target=v(0,center+.42*close+(longCarry?(muzzleHigh?1.5:.9)*(1-close):0),0)
+    if(s.note){
+      const mark=player.j[s.note.part].localToWorld(v(...s.note.at))
+      target.lerp(mark,clamp((1-s.zoom)/Math.max(.01,1-s.note.zoom)))
+    }else if(s.focus===3){
+      player.root.updateMatrixWorld(true)
+      const gun=player.j[['rifle','pod','rail','blade'][s.previewGun]]
+      target.setFromMatrixPosition(gun.matrixWorld)
+      if(s.previewGun!==3&&!(m.role===0&&s.previewGun===1)&&q.guard<.5&&q.aim>.7)target.lerp(v().setFromMatrixPosition(player.j.handL.matrixWorld),.53)
+    }
+    const framing=d*(longCarry?1+(muzzleHigh?.2:.082)*(1-close):1),dist=framing*Math.cos(s.elevation)
+    cam.position.set(target.x+Math.sin(a)*dist,Math.max(.53,target.y+framing*Math.sin(s.elevation)),target.z-Math.cos(a)*dist)
+    cam.lookAt(target);fov=360/Math.PI*Math.atan(Math.tan(49.5*Math.PI/360)/lens)
+    if(s.burst){benchFx.particles(s.burst,.743);s.burst=null}
+    if(!renderer.isSoftware){const u={slash:q.attack,role:m.role,vel:q.vel0??=v()};benchTrails.begin();if(q.attack>0&&s.previewGun===3)benchTrails.draw(player,u,formOf(q),k=>player.pose({...q,attack:k,open:s.hatch,weapon:3,form:formOf(q),joined:joinedOf(q)}),false);benchTrails.end()}
+    slew(player,s.bench,m.role,q.attack,time,dt)
+    if(!s.frozen)benchFx.update(dt*(q.pose==='hit'?.46:1),[])
+   }else if(phase==='walk'){
+     const u=combat.pilot,eye=u.p.clone().add(v(0,1.64,0))
+     const dip=s.motion?.095*compression(u):0
+     if(s.cam===1){
+       eye.y+=s.motion?Math.sin(u.cycle*TAU*2)*.019*u.pace-dip:0
+       at(eye,u.yaw,u.pitch+.018*u.recoil);fov=portrait?88:69
+     }else{
+       const dir=combat.direction(),orbit=s.cam===2
+       const arm=orbit?v(Math.sin(s.orbit)*Math.cos(s.elevation),Math.sin(s.elevation),-Math.cos(s.orbit)*Math.cos(s.elevation)).multiplyScalar(portrait?4.2:2.87)
+        :dir.clone().multiplyScalar(portrait?-4.62:-3.73).add(v(portrait?.564:1.02,.42,0).applyAxisAngle(up,u.yaw))
+       if(orbit)eye.y-=.55
+       else eye.y-=dip
+       let span=combat.wall(eye,arm.clone().normalize(),arm.length())
+       cam.position.copy(eye).add(arm.setLength(Math.max(.08,span-.13)))
+       cam.position.y=Math.max(u.p.y+.25,cam.position.y)
+       if(span<.65)soldier.root.visible=false
+       if(!orbit)eye.addScaledVector(dir,32).add(v(0,portrait?0:-1.96,0))
+       cam.lookAt(eye);fov=portrait?72:53
+     }
+     if(s.motion&&s.cam!==2)fov+=u.thrust*6-u.brake
+   }else if(phase==='board'&&!inside||phase==='unload'&&!inside){
+     let enter=phase==='board',k=enter?ease(s.elapsed/2.13):1-ease((s.elapsed-.55)/1.85)
+     let a=enter&&s.first?v(1.65,13.24,-11.7):s.from.clone().sub(m.p).applyAxisAngle(up,-m.yaw)
+     const hips=player.j.pelvis.position;let end=v(0,12.66+Math.min(0,hips.y-9.873),-2.98+hips.z-.039),q=a.clone().lerp(end,k)
+     q.y+=Math.sin(k*Math.PI)*(enter&&s.first?.11:1.25)
+     let dir=enter&&!s.first||!enter?Math.atan2(q.x,q.z):Math.PI-.14*(1-k)
+     at(q.clone().applyAxisAngle(up,m.yaw).add(m.p),m.yaw+dir,Math.atan2(end.y-q.y,Math.max(1,Math.hypot(q.x,q.z))))
+     fade=enter?ease((s.elapsed-1.86)/.26):1-ease((s.elapsed-.48)/.4)
+     fov=portrait?79:59
+   }else if(inside){
+     if(phase==='board')fade=1-ease((s.elapsed-2.13)/.4)
+     if(phase==='unload')fade=ease(s.elapsed/.53)
+     let shake=combat.shake*(s.motion?1:0)
+     let r=()=>Math.random()-.5
+     const response=s.motion?m.drive:null
+     const sway=s.motion?m.pace:0
+     let p=m.p.clone().add(v(0,(phase==='live'||phase==='boot'?eyeOf(m):13.15)-(response?.sink||0)*.55+sway*.112*Math.cos(m.cycle*TAU*2)+shake*r(),-1.61).applyAxisAngle(up,m.yaw))
+     let pitch=m.pitch+.03*m.recoil+shake*r()*.107+(response?.bend||0)*.22
+     let yaw=m.yaw+shake*r()*.08+(response?.twist||0)*.17
+     let roll=s.motion?-.038*m.vel.clone().applyAxisAngle(up,-m.yaw).x/18+sway*.012*Math.sin(m.cycle*TAU)+response.roll*.35+response.bank*.042:0
+     pit.shell.position.z=-.212;pit.rig.position.copy(p);pit.rig.rotation.set(pitch,yaw,roll,'YXZ')
+     // The physical console follows the gimbal. Head scanning remains independent.
+     let x=s.headX,y=s.headY-.032
+     if(phase==='off') {x=-.14;y=-.196}
+     if(phase==='board'){let k=ease((s.elapsed-2.13)/1.14);x=mix(.31,-.117,k);y=mix(.07,-.196,k)}
+     if(phase==='boot'){x=-.14*(1-ease(s.elapsed/.75));y=-.196+.24*ease(s.elapsed/.92)-.076*ease((s.elapsed-3.1)/1.68)}
+     // On a wide screen the instruments hide all of it from whoever looks ahead.
+     if(phase==='live'&&s.cam===0&&!s.look&&ratio>1.7)seat.root.visible=false
+     seat.step(m,dt);seat.aft.visible=pilotView||Math.abs(x)>.45||y>.3||y<(portrait?-.1:-.3)
+     // Whoever looks round leans out past the head rest, and forward to see the pedals.
+     peer.set(0,0,0);if(s.look&&phase==='live'){const back=ease((Math.abs(x)-.8)/1.1),low=ease((-.3-y)/.7);peer.set(-Math.sign(x)*.215*back*(1-.5*low),-.02*back,-.10*back-.25*low*(1-.7*back));peer.applyQuaternion(pit.rig.quaternion)}
+     cam.position.copy(p).add(peer);cam.quaternion.copy(pit.rig.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(y,x,0,'YXZ')))
+     if(!renderer.isSoftware){cam.translateX(.018*Math.sin(m.cycle*TAU)*sway);cam.translateZ(.008*m.recoil)}
+     fov=portrait?106:Math.max(64,2*Math.atan(.88/ratio)*180/Math.PI)
+     pit.rig.scale.x=portrait&&!pilotView?clamp(ratio*1.19,.59,.99):1
+     pit.display({film:!renderer.isSoftware,powered:phase==='live',shutter:phase==='board'?ease((s.elapsed-2.35)/.95):1,boot:phase==='boot'?s.elapsed:-1,time,me:m,night:s.night,enemies:battle?[...battle.seen]:combat.enemies,range:s.range,gun:combat.gun,weapon:combat.weapon},s.force)
+     if(rider.root.visible){rider.pose(m,time,true,pit.sticks);for(const k of ['head','torso'])rider.j[k].visible=pilotView;for(const k of ['upperL','upperR']){rider.j[k].geometry=inArm[k][pilotView?0:1]}}
+     if(pilotView){
+       const front=s.cam===3
+       const offset=front?(portrait?v(.133,.014,-1.15):v(.31,-.009,-1.053)):v(.514,.118,.172)
+       const target=front?v(.049,-.288,-.148):v(-.141,-.156,-.748)
+       cam.position.copy(offset.applyQuaternion(pit.rig.quaternion).add(p))
+       cam.lookAt(target.applyQuaternion(pit.rig.quaternion).add(p))
+       fov=front?(portrait?111:60):(portrait?106:78)
+     }
+   }else if(s.cam===1){
+     fov=chaseCamera(cam,combat,s.motion,ratio,dt)
+   }else{
+     let center=m.p.clone().add(v(0,9.4,0))
+     let arm=v(Math.sin(s.orbit)*24*Math.cos(s.elevation),Math.sin(s.elevation)*24,-Math.cos(s.orbit)*24*Math.cos(s.elevation))
+     const len=combat.wall(center,arm.clone().normalize(),arm.length())
+     cam.position.copy(center).add(arm.setLength(Math.max(3,len-.75)));cam.position.y=Math.max(m.p.y+1.25,cam.position.y);cam.lookAt(center)
+     fov=portrait?84:56
+   }
+   s.scope=!!(s.scope&&!act&&phase==='live'&&m.hp&&!combat.foot&&m.role===2&&combat.weapon===2)
+   if(s.scope){
+     pit.rig.visible=player.root.visible=player.shade.visible=rider.root.visible=false
+     cam.position.copy(m.p).add(v(0,eyeOf(m),0))
+     cam.rotation.set(m.pitch,m.yaw,0,'YXZ')
+     // 4x angular magnification of the normal primary view, independent of distance.
+     fov=360/Math.PI*Math.atan(Math.tan((portrait?88:65)*Math.PI/360)/4)
+   }else if(!act&&s.motion&&phase==='live'&&s.cam<=1&&combat.weapon===3&&m.slash>0){
+     const cut=feel(m)
+     cam.rotateZ(-.05*cut.turn);cam.rotateX(.05*cut.lean)
+     fov+=6.4*cut.drive-3.4*cut.draw
+     cam.translateZ(-cut.drive*.4)
+     if(!inside)cam.translateY(-.16*cut.sink)
+   }
+   if(inside)fov=cabinLens(fov,phase==='boot'||phase==='live'&&s.cam===0&&!s.scope)
+   const nearest=inside||inspection||!battle?.045:phase==='walk'?.07:.35,furthest=battle?2400:1400
+   if(cam.fov!==fov||cam.near!==nearest||cam.far!==furthest){cam.fov=fov;cam.near=nearest;cam.far=furthest;cam.updateProjectionMatrix()}
+   if(battle){
+    submerge(fields[activeMap].update(battle,cam,lean),battle.map)
+   }else if(!inspection)world.update(cam)
+   for(let a of world.allies)a.root.visible=cam.position.z>-72
+   fx.update(dt,battle?battle.missiles:combat.shots,cam)
+   if(pipe)present(frameScene,s,dt,battle,phase,inside,pilotView,review)
+   else renderer.render(frameScene,cam)
+   return fade
+ }
+ return {renderer,backend,draw,pit,combat,cam,resize,fx,still:pipe?24:0,get ratio(){return ratio},get fine(){return pipe?Math.round(ratio/steps[steps.length-1][3]*100):0},
+  // From one frame to the next: only the drawn share changes.
+  size(q){ratio=q;pipe.fit(share(steps[step][3]))},climb,
+  // Drawing ahead: `ahead(true)` leaves the last step of the next picture to show(). `empty` tells, once,
+  // that the canvas was made anew and has to be filled in this very beat.
+  get canLead(){return !!pipe&&pipe.lean},ahead(on){pipe.ahead=on},show(){return pipe?pipe.show():false},get empty(){const b=blank;blank=false;return b}}
+}
+
+// Keep the over-shoulder sight line clear of the gun arm. Back walls shorten
+// the boom, so widen the lens near cover instead of clipping into the hull.
+export function chaseCamera(cam,combat,motion,aspect,dt){
+ const m=combat.me,portrait=aspect<1
+ const center=m.p.clone().add(v(0,12.45,0)),dir=combat.direction()
+ const offset=portrait?clamp(16*aspect,6.4,10.3):clamp(7.36*aspect,10.25,15.6)
+ const side=v(offset,0,0).applyAxisAngle(up,m.yaw)
+ // Rise for close combat. Use actual distance to avoid abrupt changes.
+ let distance=55
+ for(const e of combat.enemies)if(e.hp>0){
+   const delta=e.p.clone().sub(m.p),d=delta.length()
+   if(d<distance)distance=Math.min(distance,mix(55,d,ease((delta.normalize().dot(dir)-.17)/.52)))
+ }
+ // Ease out more slowly after passing an enemy and when the target is destroyed.
+ const memory=cam.userData
+ if(memory.subject===m&&dt>0)distance=mix(memory.range,distance,1-Math.exp(-dt*(distance<memory.range?10:3.6)))
+ memory.range=distance;memory.subject=m
+ const near=1-ease((distance-9)/46)
+ const close=motion?1-ease((distance-10)/(portrait?38:23)):0
+ const reachBack=mix(portrait?36:30,14,close)
+ const boom=dir.clone().multiplyScalar(-reachBack).add(v(0,6+near*7+close*21+(portrait?9*(1-close):0),0)).add(side)
+ const reach=combat.wall(center,boom.clone().normalize(),boom.length())
+ const span=Math.max(.25,reach-.91)
+ cam.position.copy(center).add(boom.setLength(span))
+ const look=center.clone().addScaledVector(dir,(portrait?43:58)*(1-close)**2+distance*.76*close).add(v(0,-6.18+close*4.3-(portrait?1.5*(1-close):0),0))
+ // The boom can slip under a lintel that then hangs in front of the lens. Come in
+ // past anything that stands between the lens and the machine.
+ let pull=0
+ if(combat.battle&&span>9){
+  const rise=center.clone().addScaledVector(dir,200)
+  for(const to of [look,rise]){
+   const sight=to.clone().sub(cam.position),far=Math.min(sight.length(),span)
+   const hit=combat.wall(cam.position,sight.normalize(),far)
+   if(hit<far-.05)pull=Math.max(pull,clamp((hit+1.6)/Math.max(.35,-sight.dot(boom)/span),0,span-7))
+  }
+ }
+ if(dt>0&&memory.pull!==undefined)pull=mix(memory.pull,pull,1-Math.exp(-dt*(pull>memory.pull?16:5)))
+ memory.pull=pull
+ const held=Math.max(Math.min(span,7),span-pull)
+ if(held<span)cam.position.copy(center).add(boom.setLength(held))
+ cam.lookAt(look)
+ const tight=1-ease((held-9)/21)
+ return (portrait?71:58)+(portrait?21:30)*tight+(motion?m.drive.power*7.1:0)
+}
