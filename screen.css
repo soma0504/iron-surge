@@ -173,6 +173,9 @@ footer .sortie{border-color:#ff8a63;color:#ffb69e;background:linear-gradient(105
 
 #launchMovie:not([hidden]){position:fixed;inset:0;z-index:1200;background:#000;display:grid;place-items:center}
 #launchMovie video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#launchMovie.live{place-items:center}
+#launchMovie.live #movieStatus{display:grid;gap:14px;justify-items:center;letter-spacing:.3em}
+#movieStatus b{font-weight:600}#movieStatus i{display:block;width:min(240px,46vw);height:2px;background:linear-gradient(90deg,#ff5a2f var(--k),#ffffff24 var(--k))}
 #movieStatus{position:relative;color:#b8c7d5;font-size:13px;letter-spacing:.1em}
 #launchMovie button:not([hidden]){position:absolute;bottom:max(14px,env(safe-area-inset-bottom));color:white;background:#061424c7;min-height:44px;padding:0 16px;border:1px solid #bed6ec66;border-radius:4px;font-size:13px;gap:10px}
 #movieAction{left:max(18px,env(safe-area-inset-left))}
