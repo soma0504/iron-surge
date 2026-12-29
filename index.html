@@ -13,11 +13,13 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>IRON SURGE  |  湾岸機動戦</title>
 <link rel="preload" href="title.png" as="image">
-<link rel="stylesheet" href="screen.css?v=66">
-<link rel="stylesheet" href="squad.css?v=66">
-<link rel="stylesheet" href="roster.css?v=66">
-<link rel="stylesheet" href="control-layout.css?v=66">
-<link rel="stylesheet" href="fate.css?v=66">
+<link rel="stylesheet" href="screen.css?v=68">
+<link rel="stylesheet" href="squad.css?v=68">
+<link rel="stylesheet" href="roster.css?v=68">
+<link rel="stylesheet" href="control-layout.css?v=68">
+<link rel="stylesheet" href="fate.css?v=68">
+<link rel="stylesheet" href="tour.css?v=68">
+<link rel="stylesheet" href="saga.css?v=68">
 
 </head>
 <body>
@@ -28,6 +30,7 @@
 <symbol id="gear" viewBox="0 0 24 24"><path d="M9.6 2h4.8l.6 2.6 2 .95 2.4-1.1 2.45 4.2L19.8 10v3.6l2 1.52-2.45 4.15-2.4-.98L15 19.4l-.6 2.6H9.6L9 19.4l-2-1.1-2.4 1-2.45-4.2 2-1.5V10l-2-1.35L4.6 4.4 7 5.55l2-.95Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
 <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
 <symbol id="guide" viewBox="0 0 24 24"><path d="M3 4.5Q7 3 12 6q5-3 9-1.5V19q-4-1.5-9 1-5-2.5-9-1ZM12 6v14"/></symbol>
+<symbol id="tale" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4.500-7 4.500ZM9 8h6m-6 4h6"/></symbol>
 <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5m-9 5L3 7m4.5-2.5 9 5"/></symbol>
 <symbol id="start" viewBox="0 0 24 24"><path d="M12 2v9m5-6a9 9 0 1 1-10 0" stroke-width="2.4"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
@@ -63,7 +66,7 @@
    <div class="sublogo"><i></i>湾岸機動戦<i></i></div>
   </div>
   <nav>
-   <button class="primary" data-do="start"><svg><use href="#start"/></svg>搭乗開始<span class="stripes"></span></button>
+   <button class="primary" data-do="story"><svg><use href="#tale"/></svg>ストーリーモード<span class="stripes"></span></button>
    <div class="extras"><button data-do="guide"><svg><use href="#guide"/></svg>操作ガイド</button><button data-do="suits"><svg><use href="#cube"/></svg>機体選択</button></div>
   </nav>
  </div>
@@ -133,6 +136,6 @@
 <div id="modal" hidden><section class="dialog"><button class="close" data-do="dismiss" aria-label="閉じる"><svg><use href="#close"/></svg></button><div id="content"></div></section></div>
 <div id="toast" role="status"></div>
 </main>
-<script type="module" src="js42/app.js"></script>
+<script type="module" src="js44/app.js"></script>
 </body>
 </html>
